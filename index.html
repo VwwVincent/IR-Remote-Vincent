@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Projector">
+<title>Projector</title>
+<style>
+  body{margin:0;background:#11131a;color:#fff;font:17px -apple-system,system-ui,sans-serif;
+    padding:calc(env(safe-area-inset-top) + 20px) 16px 40px}
+  main{max-width:480px;margin:auto}
+  h1{margin:0 0 4px;font-size:30px}
+  .muted{color:#9aa3b8;font-size:14px}
+  .card{background:#1c202b;border-radius:18px;padding:16px;margin-top:14px}
+  button,input{font:inherit;width:100%;box-sizing:border-box;border:0;border-radius:16px;padding:16px;margin-top:8px;color:#fff}
+  input{background:#2a3040}
+  button{background:#4f6bff;font-weight:600}
+  button.soft{background:#2a3040;font-weight:400;padding:12px}
+  button.stop{background:#e5484d}
+  button:disabled{opacity:.4}
+  .bar{position:relative;height:56px;border-radius:16px;background:#2a3040;overflow:hidden;margin-top:10px}
+  .bar i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#4f6bff,#9b4fff);transition:width .8s}
+  .bar span{position:relative;display:block;text-align:center;line-height:56px;font-weight:600}
+  summary{color:#9aa3b8;margin-top:10px}
+  [hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>Projector</h1>
+  <div id="state" class="muted"></div>
+  <form id="login" class="card" hidden>
+    <input id="email" type="email" placeholder="E-mailadres" autocomplete="username" required>
+    <input id="password" type="password" placeholder="Wachtwoord" autocomplete="current-password" required>
+    <button>Aanmelden</button>
+  </form>
+  <div id="list"></div>
+  <button id="logout" class="soft" hidden>Afmelden</button>
+</main>
+<script src="config.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0;
+
+async function call(url, options) {
+  const r = await fetch(url, options);
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+async function token() {
+  if (idToken && Date.now() < expires) return idToken;
+  const r = await call("https://securetoken.googleapis.com/v1/token?key=" + API_KEY, {
+    method: "POST",
+    body: new URLSearchParams({grant_type: "refresh_token", refresh_token: localStorage.refresh})
+  });
+  idToken = r.id_token; uid = r.user_id; expires = Date.now() + (r.expires_in - 300) * 1000;
+  return idToken;
+}
+
+async function db(path, method = "GET", body) {
+  const t = await token();
+  return call(`${DB_URL.replace(/\/+$/, "")}/users/${uid}/${path}.json?auth=${t}`,
+    {method, body: body && JSON.stringify(body)});
+}
+
+async function send(command) {
+  sentAt = Date.now();
+  $("state").textContent = "Verzonden, even wachten…";
+  try { await db("command", "PUT", {...command, at: Date.now()}); }
+  catch (e) { $("state").textContent = "Verzenden mislukt. Heb je internet?"; }
+}
+
+function element(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+function draw() {
+  const s = status, online = s && Date.now() - s.seen < 75000;
+  if (Date.now() - sentAt > 3000) {
+    $("state").textContent = !s ? "Nog niets ontvangen van het toestel thuis."
+      : (online ? (s.dongle ? "● Toestel online" : "● Online, maar geen dongle") : "○ Toestel offline")
+        + (s.last ? " · " + s.last : "");
+  }
+  const key = JSON.stringify([online, s && s.patterns, s && s.running, s && s.pattern, s && s.step]);
+  if (key === drawn) return;           // niet hertekenen als er niets veranderde
+  drawn = key;
+  const open = [...document.querySelectorAll("details")].map(d => d.open);
+  $("list").replaceChildren(...((s && s.patterns) || []).map((p, n) => {
+    const card = element("div", "", "card"), mine = s.running && s.pattern === p.id;
+    card.append(element("b", p.name));
+    if (p.time >= 0) card.append(element("div",
+      "Timer om " + String(Math.floor(p.time / 60)).padStart(2, "0") + ":" + String(p.time % 60).padStart(2, "0"), "muted"));
+    if (mine) {
+      const bar = element("div", "", "bar"), fill = element("i");
+      fill.style.width = (100 * (s.step + .5) / s.total) + "%";
+      bar.append(fill, element("span", `Stap ${s.step + 1} van ${s.total} wordt uitgevoerd`));
+      const stop = element("button", "Stop", "stop");
+      stop.onclick = () => send({action: "stop"});
+      card.append(bar, stop);
+    } else {
+      const start = element("button", "▶ Start");
+      start.disabled = !online || s.running;
+      start.onclick = () => confirm(p.name + " starten?") && send({action: "play", pattern: p.id, step: -1});
+      card.append(start);
+      const details = element("details");
+      details.open = open[n] || false;
+      details.append(element("summary", "Eén stap uitvoeren"));
+      (p.steps || []).forEach((label, i) => {
+        const b = element("button", `${i + 1}. ${label}`, "soft");
+        b.disabled = !online || s.running;
+        b.onclick = () => send({action: "play", pattern: p.id, step: i});
+        details.append(b);
+      });
+      card.append(details);
+    }
+    return card;
+  }));
+}
+
+async function refresh() {
+  if (document.hidden || !localStorage.refresh) return;
+  try { status = await db("status"); draw(); }
+  catch (e) { $("state").textContent = "Geen verbinding."; }
+}
+
+function show() {
+  const ready = API_KEY && DB_URL, inside = !!localStorage.refresh;
+  $("login").hidden = !ready || inside;
+  $("logout").hidden = !inside;
+  if (!ready) $("state").textContent = "Vul eerst config.js in.";
+  if (!inside) { $("list").replaceChildren(); drawn = ""; }
+  if (ready && inside) refresh();
+}
+
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const r = await call("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + API_KEY, {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({email: $("email").value, password: $("password").value, returnSecureToken: true})
+    });
+    localStorage.refresh = r.refreshToken;
+    idToken = null;
+    $("password").value = "";
+    $("state").textContent = "";
+    show();
+  } catch (x) { $("state").textContent = "Aanmelden mislukt."; }
+};
+$("logout").onclick = () => { localStorage.removeItem("refresh"); idToken = null; status = null; $("state").textContent = ""; show(); };
+document.addEventListener("visibilitychange", refresh);
+setInterval(refresh, 2000);
+show();
+</script>
+</body>
+</html>
