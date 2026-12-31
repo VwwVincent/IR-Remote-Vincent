@@ -30,6 +30,9 @@
   .row{display:flex;gap:8px;align-items:center}
   .row strong{flex:1;text-align:center;font-size:40px}
   .row button{flex:1;font-size:28px}
+  .group button{font-size:17px;flex:1}
+  .group button.power{flex:0 0 68px;font-size:26px;align-self:stretch;background:#2a3040}
+  .group button.power.on{background:#23775a}
   [hidden]{display:none}
 </style>
 </head>
@@ -50,7 +53,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "1.4";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "1.5";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -119,6 +122,32 @@ function element(tag, text, cls) {
   return e;
 }
 
+// Projector: de app meldt niet of hij aan staat, dus we onthouden het laatst gelukte patroon.
+function projectorOn(s) {
+  const m = /Projector (aan|uit) gelukt/i.exec(s.last || "");
+  if (m) localStorage.projectorOn = m[1].toLowerCase() === "aan" ? "1" : "0";
+  return localStorage.projectorOn === "1";
+}
+
+function power(s, group, all, online) {
+  let on, action;
+  if (group === "Airco" && s.airco) {
+    on = s.airco.on;
+    action = () => send({action: "airco", on: !on, temp: s.airco.temp, mode: s.airco.mode, fan: s.airco.fan});
+  } else if (group === "Projector") {
+    on = projectorOn(s);
+    const word = on ? /\buit\b/i : /\baan\b/i;
+    const pattern = all.find(p => groupOf(p) === group && word.test(p.name));
+    if (!pattern) return null;
+    action = () => send({action: "play", pattern: pattern.id, step: -1});
+  } else return null;
+  const b = element("button", "⏻", on ? "power on" : "power");
+  b.setAttribute("aria-label", group + (on ? " uitzetten" : " aanzetten"));
+  b.disabled = !online || s.running;
+  b.onclick = () => confirm(group + (on ? " uitzetten?" : " aanzetten?")) && action();
+  return b;
+}
+
 function draw() {
   const s = status, online = s && Date.now() - s.seen < 75000;
   if (Date.now() - sentAt > 3000) {
@@ -131,7 +160,9 @@ function draw() {
   drawn = key;
   const open = [...document.querySelectorAll("details")].map(d => d.open);
   const all = (s && s.patterns) || [];
-  const groups = [...new Set([...all.map(groupOf), ...(s && s.airco ? ["Airco"] : [])])];
+  const rank = g => ({Projector: 0, Airco: 1, Overige: 3})[g] ?? 2;
+  const groups = [...new Set([...all.map(groupOf), ...(s && s.airco ? ["Airco"] : [])])]
+    .sort((a, b) => rank(a) - rank(b));
   if (!groups.includes(openGroup)) openGroup = null;
   const open_ = g => () => { openGroup = g; draw(); };
   if (!openGroup) {
@@ -139,7 +170,11 @@ function draw() {
       const busy = s.running && all.some(p => p.id === s.pattern && groupOf(p) === g);
       const b = element("button", g + (busy ? "  ● bezig" : "") + "  ›", "soft");
       b.onclick = open_(g);
-      return b;
+      const line = element("div", "", "row group");
+      line.append(b);
+      const p = power(s, g, all, online);
+      if (p) line.append(p);
+      return line;
     }));
     return;
   }
