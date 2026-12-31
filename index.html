@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Projector">
-<title>Projector</title>
+<meta name="apple-mobile-web-app-title" content="IR-Remote">
+<title>IR-Remote</title>
 <link rel="apple-touch-icon" href="icon.png">
 <style>
   *{touch-action:manipulation}   /* geen zoom bij dubbeltikken */
@@ -41,7 +41,7 @@
 </head>
 <body>
 <main>
-  <h1>Projector</h1>
+  <h1>IR-Remote</h1>
   <div id="state" class="muted"></div>
   <form id="login" class="card" hidden>
     <input id="email" type="email" placeholder="E-mailadres" autocomplete="username" required>
@@ -56,7 +56,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "1.6";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "1.7";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
