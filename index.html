@@ -25,6 +25,9 @@
   .bar i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#4f6bff,#9b4fff);transition:width .8s}
   .bar span{position:relative;display:block;text-align:center;line-height:56px;font-weight:600}
   summary{color:#9aa3b8;margin-top:10px}
+  .row{display:flex;gap:8px;align-items:center}
+  .row strong{flex:1;text-align:center;font-size:40px}
+  .row button{flex:1;font-size:28px}
   [hidden]{display:none}
 </style>
 </head>
@@ -45,9 +48,38 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "1.1";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "1.3";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
-let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0;
+let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
+let pick = null;          // wat je op de pagina gekozen hebt voor de airco
+const MODES = ["Auto", "Koelen", "Drogen", "Ventileren", "Verwarmen"];
+const FANS = ["Auto", "Hoog", "Midden", "Laag", "Stil"];
+const describe = a => a.on ? `${a.temp}°, ${MODES[a.mode].toLowerCase()}, ventilator ${FANS[a.fan].toLowerCase()}` : "Uit";
+
+function aircoCard(s, online) {
+  if (!pick) pick = {temp: s.airco.temp, mode: s.airco.mode, fan: s.airco.fan};
+  const card = element("div", "", "card");
+  const button = (text, cls, action) => {
+    const b = element("button", text, cls);
+    b.onclick = () => { action(); draw(); };
+    return b;
+  };
+  const row = element("div", "", "row");
+  row.append(button("−", "soft", () => pick.temp = Math.max(16, pick.temp - 1)),
+    element("strong", pick.temp + "°"),
+    button("+", "soft", () => pick.temp = Math.min(30, pick.temp + 1)));
+  const apply = button("▶ Aan / toepassen", "", () => send({action: "airco", on: true, ...pick}));
+  const off = button("■ Uit", "stop", () => send({action: "airco", on: false, ...pick}));
+  apply.disabled = off.disabled = !online || s.running;
+  card.append(element("div", "Laatst verzonden: " + describe(s.airco), "muted"), row,
+    button("Stand: " + MODES[pick.mode], "soft", () => pick.mode = (pick.mode + 1) % MODES.length),
+    button("Ventilator: " + FANS[pick.fan], "soft", () => pick.fan = (pick.fan + 1) % FANS.length),
+    apply, off);
+  return card;
+}
+
+// Een oudere app stuurt nog geen groep mee: dan leiden we die uit de naam af.
+const groupOf = p => p.group || (/^projector/i.test(p.name) ? "Projector" : /^airco/i.test(p.name) ? "Airco" : "Overige");
 
 async function call(url, options) {
   const r = await fetch(url, options);
@@ -92,13 +124,29 @@ function draw() {
       : (online ? (s.dongle ? "● Toestel online" : "● Online, maar geen dongle") : "○ Toestel offline")
         + (s.last ? " · " + s.last : "");
   }
-  const key = JSON.stringify([online, s && s.patterns, s && s.running, s && s.pattern, s && s.step]);
+  const key = JSON.stringify([openGroup, pick, s && s.airco, online, s && s.patterns, s && s.running, s && s.pattern, s && s.step]);
   if (key === drawn) return;           // niet hertekenen als er niets veranderde
   drawn = key;
   const open = [...document.querySelectorAll("details")].map(d => d.open);
-  $("list").replaceChildren(...((s && s.patterns) || []).map((p, n) => {
+  const all = (s && s.patterns) || [];
+  const groups = [...new Set([...all.map(groupOf), ...(s && s.airco ? ["Airco"] : [])])];
+  if (!groups.includes(openGroup)) openGroup = null;
+  const open_ = g => () => { openGroup = g; draw(); };
+  if (!openGroup) {
+    $("list").replaceChildren(...groups.map(g => {
+      const busy = s.running && all.some(p => p.id === s.pattern && groupOf(p) === g);
+      const b = element("button", g + (busy ? "  ● bezig" : "") + "  ›", "soft");
+      b.onclick = open_(g);
+      return b;
+    }));
+    return;
+  }
+  const back = element("button", "‹  Terug", "soft");
+  back.onclick = open_(null);
+  $("list").replaceChildren(back, element("h2", openGroup),
+    ...(openGroup === "Airco" && s.airco ? [aircoCard(s, online)] : []), ...all.filter(p => groupOf(p) === openGroup).map((p, n) => {
     const card = element("div", "", "card"), mine = s.running && s.pattern === p.id;
-    card.append(element("b", p.name));
+    card.append(element("b", p.short || p.name));
     if (p.time >= 0) card.append(element("div",
       "Timer om " + String(Math.floor(p.time / 60)).padStart(2, "0") + ":" + String(p.time % 60).padStart(2, "0"), "muted"));
     if (mine) {
