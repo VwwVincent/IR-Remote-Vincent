@@ -33,7 +33,9 @@
   .row{display:flex;gap:8px;align-items:center}
   .row strong{flex:1;text-align:center;font-size:40px}
   .row button{flex:1;font-size:28px}
-  .group button{font-size:17px;flex:1}
+  .group button{font-size:17px;flex:1;position:relative;overflow:hidden}
+  .group button span{position:relative}
+  .group button i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#4f6bff,#9b4fff);transition:width .25s linear}
   .group button.power{flex:0 0 68px;font-size:26px;align-self:stretch;background:#2a3040}
   .group button.power.on{background:#23775a}
   [hidden]{display:none}
@@ -56,7 +58,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "1.7";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "1.8";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -151,6 +153,23 @@ function power(s, group, all, online) {
   return b;
 }
 
+// Hoe ver staat het lopende patroon (0..1)? De app stuurt de verstreken tijd mee.
+function progress(s) {
+  if (!s.duration) return (s.step + .5) / s.total;      // oudere app: per stap
+  return Math.min(1, Math.max(0, (Date.now() - s.seen + s.elapsed) / s.duration));
+}
+
+function fill() {
+  const i = element("i", "", "progress");
+  i.style.width = 100 * progress(status) + "%";
+  return i;
+}
+
+setInterval(() => {
+  if (status && status.running)
+    document.querySelectorAll(".progress").forEach(i => i.style.width = 100 * progress(status) + "%");
+}, 250);
+
 let draft = null;           // het patroon dat je aan het bewerken bent
 
 function editor() {
@@ -234,7 +253,10 @@ function draw() {
   if (!openGroup) {
     $("list").replaceChildren(...groups.map(g => {
       const busy = s.running && all.some(p => p.id === s.pattern && groupOf(p) === g);
-      const b = element("button", g + (busy ? "  ● bezig" : "") + "  ›", "soft");
+      const b = element("button", "", "soft");
+      const label = busy ? `${g}  ·  stap ${s.step + 1} van ${s.total}` : g + "  ›";
+      if (busy) b.append(fill());
+      b.append(element("span", label));
       b.onclick = open_(g);
       const line = element("div", "", "row group");
       line.append(b);
@@ -253,9 +275,8 @@ function draw() {
     if (p.time >= 0) card.append(element("div",
       "Timer om " + String(Math.floor(p.time / 60)).padStart(2, "0") + ":" + String(p.time % 60).padStart(2, "0"), "muted"));
     if (mine) {
-      const bar = element("div", "", "bar"), fill = element("i");
-      fill.style.width = (100 * (s.step + .5) / s.total) + "%";
-      bar.append(fill, element("span", `Stap ${s.step + 1} van ${s.total} wordt uitgevoerd`));
+      const bar = element("div", "", "bar");
+      bar.append(fill(), element("span", `Stap ${s.step + 1} van ${s.total} wordt uitgevoerd`));
       const stop = element("button", "Stop", "stop");
       stop.onclick = () => send({action: "stop"});
       card.append(bar, stop);
