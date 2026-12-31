@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Projector">
 <title>Projector</title>
+<link rel="apple-touch-icon" href="icon.png">
 <style>
   body{margin:0;background:#11131a;color:#fff;font:17px -apple-system,system-ui,sans-serif;
     padding:calc(env(safe-area-inset-top) + 20px) 16px 40px}
@@ -37,10 +38,14 @@
     <button>Aanmelden</button>
   </form>
   <div id="list"></div>
+  <button id="update" hidden></button>
+  <button id="check" class="soft">Controleer op updates</button>
+  <div id="version" class="muted" style="text-align:center;margin:8px 0"></div>
   <button id="logout" class="soft" hidden>Afmelden</button>
 </main>
 <script src="config.js"></script>
 <script>
+const VERSION = "1.1";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0;
 
@@ -153,7 +158,26 @@ $("login").onsubmit = async e => {
   } catch (x) { $("state").textContent = "Aanmelden mislukt."; }
 };
 $("logout").onclick = () => { localStorage.removeItem("refresh"); idToken = null; status = null; $("state").textContent = ""; show(); };
-document.addEventListener("visibilitychange", refresh);
+// Updatecontrole: version.json altijd vers van de server halen.
+async function checkUpdate(asked) {
+  try {
+    const latest = (await call("version.json?t=" + Date.now(), {cache: "no-store"})).version;
+    if (latest !== VERSION) {
+      $("update").hidden = false;
+      $("update").textContent = "Bijwerken naar versie " + latest;
+      $("update").onclick = async () => {
+        await fetch(location.pathname, {cache: "reload"});      // oude kopie vervangen
+        location.replace(location.pathname + "?v=" + encodeURIComponent(latest));
+      };
+    } else if (asked) $("version").textContent = `Versie ${VERSION} · je bent bij`;
+  } catch (e) {
+    if (asked) $("version").textContent = "Controleren mislukt.";
+  }
+}
+$("check").onclick = () => checkUpdate(true);
+$("version").textContent = "Versie " + VERSION;
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); checkUpdate(); } });
+checkUpdate();
 setInterval(refresh, 2000);
 show();
 </script>
