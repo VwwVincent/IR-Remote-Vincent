@@ -18,7 +18,10 @@
   .muted{color:#9aa3b8;font-size:14px}
   .card{background:#1c202b;border-radius:18px;padding:16px;margin-top:14px}
   button,input{font:inherit;width:100%;box-sizing:border-box;border:0;border-radius:16px;padding:16px;margin-top:8px;color:#fff}
-  input{background:#2a3040}
+  input,select{background:#2a3040}
+  select{font:inherit;width:100%;border:0;border-radius:16px;padding:16px;margin-top:8px;color:#fff}
+  .step{border-top:1px solid #2a3040;margin-top:14px;padding-top:10px}
+  .tools button{font-size:15px;padding:10px}
   button{background:#4f6bff;font-weight:600}
   button.soft{background:#2a3040;font-weight:400;padding:12px}
   button.stop{background:#e5484d}
@@ -53,7 +56,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "1.5";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "1.6";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -148,6 +151,68 @@ function power(s, group, all, online) {
   return b;
 }
 
+let draft = null;           // het patroon dat je aan het bewerken bent
+
+function editor() {
+  const card = element("div", "", "card");
+  const field = (value, type, change) => {
+    const i = element("input");
+    i.type = type; i.value = value;
+    if (type === "number") { i.inputMode = "numeric"; i.min = 0; i.max = 600; }
+    i.oninput = () => change(i.value);
+    return i;
+  };
+  const button = (text, cls, action) => {
+    const b = element("button", text, cls);
+    b.onclick = action;
+    return b;
+  };
+  const redraw = () => $("list").replaceChildren(editor());
+  const close = () => { draft = null; drawn = ""; draw(); };
+  card.append(element("b", "Patroon bewerken"), field(draft.name, "text", v => draft.name = v));
+  draft.steps.forEach((step, n) => {
+    const box = element("div", "", "step");
+    box.append(element("div", `Stap ${n + 1}`, "muted"), field(step.label, "text", v => step.label = v),
+      element("div", "Daarna wachten (seconden)", "muted"), field(step.wait, "number", v => step.wait = Number(v)));
+    const tools = element("div", "", "row tools");
+    const up = button("↑ Omhoog", "soft", () => { draft.steps.splice(n - 1, 0, ...draft.steps.splice(n, 1)); redraw(); });
+    up.disabled = n === 0;
+    tools.append(up, button("✕ Wis stap", "soft", () => { draft.steps.splice(n, 1); redraw(); }));
+    box.append(tools);
+    card.append(box);
+  });
+  const add = element("select");
+  add.append(element("option", "+ Stap toevoegen…"));
+  draft.keys.forEach(k => add.append(element("option", `${k.label} (${k.from})`)));
+  add.onchange = () => {
+    const k = draft.keys[add.selectedIndex - 1];
+    if (k) draft.steps.push({p: k.p, i: k.i, label: k.label, wait: 2});
+    redraw();
+  };
+  card.append(add,
+    button("Bewaar", "", () => {
+      send({action: "save", pattern: draft.id, name: draft.name,
+        steps: draft.steps.map(({p, i, label, wait}) => ({p, i, label, wait}))});
+      close();
+    }),
+    button("Annuleer", "soft", close),
+    button("Verwijder dit patroon", "stop", () => {
+      if (!confirm(`"${draft.name}" verwijderen?`)) return;
+      send({action: "delete", pattern: draft.id});
+      close();
+    }));
+  return card;
+}
+
+function edit(p, all) {
+  const same = all.filter(q => groupOf(q) === groupOf(p));
+  draft = {id: p.id, name: p.name,
+    steps: (p.steps || []).map((label, i) => ({p: p.id, i, label, wait: p.waits[i]})),
+    keys: same.flatMap(q => (q.steps || []).map((label, i) => ({p: q.id, i, label, from: q.short || q.name})))};
+  $("list").replaceChildren(editor());
+  scrollTo(0, 0);
+}
+
 function draw() {
   const s = status, online = s && Date.now() - s.seen < 75000;
   if (Date.now() - sentAt > 3000) {
@@ -155,6 +220,7 @@ function draw() {
       : (online ? (s.dongle ? "● Toestel online" : "● Online, maar geen dongle") : "○ Toestel offline")
         + (s.last ? " · " + s.last : "");
   }
+  if (draft) return;                   // niet hertekenen terwijl je typt
   const key = JSON.stringify([openGroup, pick, s && s.airco, online, s && s.patterns, s && s.running, s && s.pattern, s && s.step]);
   if (key === drawn) return;           // niet hertekenen als er niets veranderde
   drawn = key;
@@ -208,6 +274,12 @@ function draw() {
         details.append(b);
       });
       card.append(details);
+      if (s.edit) {
+        const b = element("button", "✎ Bewerken", "soft");
+        b.disabled = !online || s.running;
+        b.onclick = () => edit(p, all);
+        card.append(b);
+      } else card.append(element("div", "Installeer app-versie 1.5 om hier te bewerken.", "muted"));
     }
     return card;
   }));
@@ -224,7 +296,7 @@ function show() {
   $("login").hidden = !ready || inside;
   $("logout").hidden = !inside;
   if (!ready) $("state").textContent = "Vul eerst config.js in.";
-  if (!inside) { $("list").replaceChildren(); drawn = ""; }
+  if (!inside) { $("list").replaceChildren(); drawn = ""; draft = null; }
   if (ready && inside) refresh();
 }
 
