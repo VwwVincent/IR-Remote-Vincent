@@ -58,7 +58,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "1.8";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "1.9";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -80,7 +80,7 @@ function aircoCard(s, online) {
     button("+", "soft", () => pick.temp = Math.min(30, pick.temp + 1)));
   const apply = button("▶ Aan / toepassen", "", () => send({action: "airco", on: true, ...pick}));
   const off = button("■ Uit", "stop", () => send({action: "airco", on: false, ...pick}));
-  apply.disabled = off.disabled = !online || s.running;
+  apply.disabled = off.disabled = !online || blocked(s, "Airco");
   card.append(element("div", "Laatst verzonden: " + describe(s.airco), "muted"), row,
     button("Stand: " + MODES[pick.mode], "soft", () => pick.mode = (pick.mode + 1) % MODES.length),
     button("Ventilator: " + FANS[pick.fan], "soft", () => pick.fan = (pick.fan + 1) % FANS.length),
@@ -148,26 +148,42 @@ function power(s, group, all, online) {
   } else return null;
   const b = element("button", "⏻", on ? "power on" : "power");
   b.setAttribute("aria-label", group + (on ? " uitzetten" : " aanzetten"));
-  b.disabled = !online || s.running;
+  b.disabled = !online || blocked(s, group);
   b.onclick = () => confirm(group + (on ? " uitzetten?" : " aanzetten?")) && action();
   return b;
 }
 
-// Hoe ver staat het lopende patroon (0..1)? De app stuurt de verstreken tijd mee.
-function progress(s) {
-  if (!s.duration) return (s.step + .5) / s.total;      // oudere app: per stap
-  return Math.min(1, Math.max(0, (Date.now() - s.seen + s.elapsed) / s.duration));
+// Lopende opdrachten; een oudere app kent er maar één tegelijk.
+function jobs(s) {
+  if (!s) return [];
+  if (s.jobs) return s.jobs;
+  if (!s.running) return [];
+  const p = (s.patterns || []).find(q => q.id === s.pattern);
+  return [{pattern: s.pattern, group: p ? groupOf(p) : "Airco", step: s.step, total: s.total,
+    elapsed: s.elapsed, duration: s.duration, old: true}];
+}
+const jobOf = (s, group) => jobs(s).find(j => j.group === group);
+// Mag er voor dit toestel nu iets gestart worden? Een oude app kan maar één ding tegelijk.
+const blocked = (s, group) => jobs(s).some(j => j.old || j.group === group);
+
+// Hoe ver staat een opdracht (0..1)? De app stuurt de verstreken tijd mee.
+function progress(j) {
+  if (!j.duration) return (j.step + .5) / j.total;
+  return Math.min(1, Math.max(0, (Date.now() - status.seen + j.elapsed) / j.duration));
 }
 
-function fill() {
+function fill(j) {
   const i = element("i", "", "progress");
-  i.style.width = 100 * progress(status) + "%";
+  i.dataset.group = j.group;
+  i.style.width = 100 * progress(j) + "%";
   return i;
 }
 
 setInterval(() => {
-  if (status && status.running)
-    document.querySelectorAll(".progress").forEach(i => i.style.width = 100 * progress(status) + "%");
+  document.querySelectorAll(".progress").forEach(i => {
+    const j = jobOf(status, i.dataset.group);
+    if (j) i.style.width = 100 * progress(j) + "%";
+  });
 }, 250);
 
 let draft = null;           // het patroon dat je aan het bewerken bent
@@ -240,7 +256,7 @@ function draw() {
         + (s.last ? " · " + s.last : "");
   }
   if (draft) return;                   // niet hertekenen terwijl je typt
-  const key = JSON.stringify([openGroup, pick, s && s.airco, online, s && s.patterns, s && s.running, s && s.pattern, s && s.step]);
+  const key = JSON.stringify([openGroup, pick, s && s.airco, online, s && s.patterns, jobs(s).map(j => [j.group, j.pattern, j.step])]);
   if (key === drawn) return;           // niet hertekenen als er niets veranderde
   drawn = key;
   const open = [...document.querySelectorAll("details")].map(d => d.open);
@@ -252,10 +268,10 @@ function draw() {
   const open_ = g => () => { openGroup = g; draw(); };
   if (!openGroup) {
     $("list").replaceChildren(...groups.map(g => {
-      const busy = s.running && all.some(p => p.id === s.pattern && groupOf(p) === g);
+      const job = jobOf(s, g);
       const b = element("button", "", "soft");
-      const label = busy ? `${g}  ·  stap ${s.step + 1} van ${s.total}` : g + "  ›";
-      if (busy) b.append(fill());
+      const label = job ? `${g}  ·  stap ${job.step + 1} van ${job.total}` : g + "  ›";
+      if (job) b.append(fill(job));
       b.append(element("span", label));
       b.onclick = open_(g);
       const line = element("div", "", "row group");
@@ -270,19 +286,19 @@ function draw() {
   back.onclick = open_(null);
   $("list").replaceChildren(back, element("h2", openGroup),
     ...(openGroup === "Airco" && s.airco ? [aircoCard(s, online)] : []), ...all.filter(p => groupOf(p) === openGroup).map((p, n) => {
-    const card = element("div", "", "card"), mine = s.running && s.pattern === p.id;
+    const card = element("div", "", "card"), mine = jobs(s).find(j => j.pattern === p.id);
     card.append(element("b", p.short || p.name));
     if (p.time >= 0) card.append(element("div",
       "Timer om " + String(Math.floor(p.time / 60)).padStart(2, "0") + ":" + String(p.time % 60).padStart(2, "0"), "muted"));
     if (mine) {
       const bar = element("div", "", "bar");
-      bar.append(fill(), element("span", `Stap ${s.step + 1} van ${s.total} wordt uitgevoerd`));
+      bar.append(fill(mine), element("span", `Stap ${mine.step + 1} van ${mine.total} wordt uitgevoerd`));
       const stop = element("button", "Stop", "stop");
-      stop.onclick = () => send({action: "stop"});
+      stop.onclick = () => send({action: "stop", pattern: p.id});
       card.append(bar, stop);
     } else {
       const start = element("button", "▶ Start");
-      start.disabled = !online || s.running;
+      start.disabled = !online || blocked(s, openGroup);
       start.onclick = () => confirm(p.name + " starten?") && send({action: "play", pattern: p.id, step: -1});
       card.append(start);
       const details = element("details");
@@ -290,14 +306,14 @@ function draw() {
       details.append(element("summary", "Eén stap uitvoeren"));
       (p.steps || []).forEach((label, i) => {
         const b = element("button", `${i + 1}. ${label}`, "soft");
-        b.disabled = !online || s.running;
+        b.disabled = !online || blocked(s, openGroup);
         b.onclick = () => send({action: "play", pattern: p.id, step: i});
         details.append(b);
       });
       card.append(details);
       if (s.edit) {
         const b = element("button", "✎ Bewerken", "soft");
-        b.disabled = !online || s.running;
+        b.disabled = !online;
         b.onclick = () => edit(p, all);
         card.append(b);
       } else card.append(element("div", "Installeer app-versie 1.5 om hier te bewerken.", "muted"));
