@@ -9,6 +9,8 @@
 <title>Projector</title>
 <link rel="apple-touch-icon" href="icon.png">
 <style>
+  *{touch-action:manipulation}   /* geen zoom bij dubbeltikken */
+  button,.row,summary{-webkit-user-select:none;user-select:none}
   body{margin:0;background:#11131a;color:#fff;font:17px -apple-system,system-ui,sans-serif;
     padding:calc(env(safe-area-inset-top) + 20px) 16px 40px}
   main{max-width:480px;margin:auto}
@@ -48,7 +50,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "1.3";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "1.4";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
