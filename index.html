@@ -85,7 +85,7 @@
   .rc button.empty{color:#6d7590;outline:2px dashed #59627f;outline-offset:-6px}
   .rc button.waiting,.dpad button.waiting{background:#c9831f;color:#fff;animation:pulse .7s ease-in-out infinite alternate}
   /* startscherm: dezelfde behuizing en rustige knoppen als de airco-bediening */
-  #list.home{padding:12px 14px 22px;border-radius:40px;max-width:340px;
+  #list.home{padding:12px 14px 30px;border-radius:40px;max-width:340px;
     background:linear-gradient(105deg,#14161c 0%,#3a4050 14%,#2a2f3c 45%,#232733 80%,#101217 100%);
     box-shadow:inset 0 2px 1px #ffffff40,inset 0 -6px 10px #0009,0 22px 34px #000b,0 4px 0 #0b0c10}
   #list.home::before{content:"";display:block;width:96px;height:16px;margin:0 auto 4px;border-radius:10px;
@@ -99,6 +99,12 @@
   #list.home .group button.power.on{background:linear-gradient(#3fc98f,#1d7a57)}
   #list.home .group button:active{transform:translateY(4px);filter:brightness(1.35);
     box-shadow:inset 0 2px 6px #000a,0 1px 0 #0d0f14}
+  /* Het merk, klein in de behuizing gegraveerd: donkere groef met een lichtrandje eronder. */
+  #list.home,.rc{position:relative}
+  #list.home{position:fixed}
+  #list.home::after,.rc::after{content:"VIVA LABS";position:absolute;left:0;right:0;bottom:9px;text-align:center;
+    pointer-events:none;font:800 9px/1 -apple-system,system-ui,sans-serif;letter-spacing:3.5px;text-indent:3.5px;
+    color:rgba(6,8,13,.85);text-shadow:0 1px 0 rgba(255,255,255,.26)}
   .rc .small{white-space:pre-line}
   #back{flex:0 0 40px;width:40px;height:40px;margin:0 8px 0 -8px;padding:0 0 4px;background:none;font-size:38px;font-weight:300;line-height:1}
   #title{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -110,7 +116,7 @@
     stroke-linecap:round;stroke-linejoin:round}
   .rc .small{font-size:11px;letter-spacing:.5px}
   /* projector: even vol als de airco, met schermpje */
-  .rc.projector{padding:12px 14px 18px;border-radius:40px}
+  .rc.projector{padding:12px 14px 28px;border-radius:40px}
   .rc.projector .emitter{margin-bottom:10px}
   .rc.projector .zone{position:relative;margin-top:14px}
   /* drie toetsen in de hoeken rond het draaiwiel */
@@ -123,7 +129,7 @@
   .rc.projector .dpad{width:220px;height:220px;margin:0 auto 4px}
   .rc.projector .dpad button.ok{border-radius:50%}
   /* airco: compact genoeg om zonder scrollen te passen */
-  .rc.airco{padding:12px 14px 20px;border-radius:40px}
+  .rc.airco{padding:12px 14px 30px;border-radius:40px}
   .rc.airco .emitter{margin-bottom:10px}
   .rc.airco .temp{margin-top:14px;gap:10px}
   .rc.airco .temp button{flex:1;margin:0;padding:0;height:42px;border-radius:12px;font-size:24px}
@@ -193,7 +199,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "4.5";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "4.6";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
