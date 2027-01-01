@@ -87,7 +87,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "2.5";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "2.6";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -232,7 +232,9 @@ function element(tag, text, cls) {
 // Projector: de app meldt niet of hij aan staat, dus we onthouden het laatst gelukte patroon.
 function projectorOn(s) {
   const m = /Projector (aan|uit) gelukt/i.exec(s.last || "");
-  if (m) localStorage.projectorOn = m[1].toLowerCase() === "aan" ? "1" : "0";
+  // Elke melding maar één keer verwerken, anders overschrijft ze de aan/uit-toets van de bediening.
+  if (m && localStorage.projectorSeen !== s.last) localStorage.projectorSeen = s.last,
+    localStorage.projectorOn = m[1].toLowerCase() === "aan" ? "1" : "0";
   return localStorage.projectorOn === "1";
 }
 
@@ -269,7 +271,11 @@ function remotePad(s, online) {
     b.disabled = !online || !s.keys;
     b.onclick = () => {
       if (programming) send({action: "learnkey", group: "Projector", key: name});
-      else if (known.includes(name)) send({action: "key", group: "Projector", key: name});
+      else if (known.includes(name)) {
+        // Enkel de toets zelf; het startscherm onthoudt wel dat de projector nu omgeschakeld is.
+        if (name === "power") { localStorage.projectorOn = projectorOn(s) ? "0" : "1"; drawn = ""; }
+        send({action: "key", group: "Projector", key: name});
+      }
       else notice("Deze knop is nog niet geprogrammeerd. Tik eerst op Knoppen programmeren.");
     };
     pad.append(b);
@@ -279,6 +285,7 @@ function remotePad(s, online) {
   key("ok", "OK", "2 / 2", "ok");
   key("right", "▶", "2 / 3");
   key("down", "▼", "3 / 2");
+  key("power", "⏻", "4 / 3");       // alleen aan/uit, zonder de opstarthandeling
   key("back", "↩ Back", "4 / 1", "small");
   key("home", "⌂ Home", "4 / 2", "small");
   return pad;
@@ -289,10 +296,7 @@ function remote(s, all, online) {
   if (openGroup === "Airco") parts.push(aircoCard(s, online));
   else {
     const card = element("div", "", "card");
-    const p = power(s, openGroup, all, online);
-    const pad = remotePad(s, online);
-    if (p) { p.style.gridArea = "4 / 3"; pad.append(p); }
-    card.append(pad);
+    card.append(remotePad(s, online));
     if (!s.keys) card.append(element("div", "Installeer app-versie 2.1 om deze knoppen te gebruiken.", "muted"));
     else {
       if (programming) card.append(element("div",
