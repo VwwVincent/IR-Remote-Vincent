@@ -232,7 +232,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "8.1";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "8.2";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -1094,6 +1094,30 @@ setInterval(() => {
   const text = running(status);
   if (line.textContent !== text) line.textContent = text;
 }, 500);
+// Bij elke nieuwe stap gaat er echt een signaal de deur uit: dan weer het lampje en de golven.
+const stepSeen = {};
+setInterval(() => {
+  if (!status || Date.now() - status.seen >= 75000) return;
+  const active = jobs(status);
+  Object.keys(stepSeen).forEach(k => { if (!active.some(j => j.group + j.pattern === k)) delete stepSeen[k]; });
+  active.forEach(j => {
+    const p = (status.patterns || []).find(p => p.id === j.pattern) || {};
+    // Gelijk met de aftelling: een stap is voorbij zodra haar wachttijd om is, ook voor het toestel dat meldt.
+    let step = j.step, due = 0;
+    if (p.waits && j.duration) {
+      const passed = (Date.now() - status.seen + j.elapsed) / 1000;
+      let reached = 0;
+      while (reached < p.waits.length - 1 && passed >= (due += p.waits[reached])) reached++;
+      step = Math.max(step, reached);
+    }
+    const key = j.group + j.pattern;
+    if (key in stepSeen && step > stepSeen[key] && !document.hidden) {
+      animate();
+      flash();
+    }
+    stepSeen[key] = Math.max(step, stepSeen[key] || 0);
+  });
+}, 250);
 function draw() {
   const s = status, online = s && Date.now() - s.seen < 75000;
   if (Date.now() - sentAt > 3000) {
