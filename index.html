@@ -211,7 +211,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "5.4";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "5.5";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -626,6 +626,8 @@ const SIGNS = {                // 9 bij 7 puntjes
   off:  [".........", "..#...#..", "...#.#...", "....#....", "...#.#...", "..#...#..", "........."],
   warn: ["....#....", "...#.#...", "..#.#.#..", "..#.#.#..", ".#.....#.", ".#..#..#.", "#########"],
 };
+const signDots = cls => (SIGNS[cls] || SIGNS.off).flatMap((row, y) => [...row].map((v, x) =>
+  v === "#" ? `<rect x="${x}" y="${y}" width=".86" height=".86"/>` : "")).join("");
 const strip = {text: "", step: 0};
 const STRIP_LEFT = 14, STRIP_COLUMNS = COLUMNS - STRIP_LEFT;
 function frameStrip() {
@@ -647,13 +649,22 @@ function paintStrip(detail) {
   const cls = linkState ? linkState.cls : "off", key = cls + "|" + text;
   if (line.dataset.key === key && line.firstChild) return;
   line.dataset.key = key;
-  const dots = (SIGNS[cls] || SIGNS.off).flatMap((row, y) => [...row].map((v, x) =>
-    v === "#" ? `<rect x="${x}" y="${y}" width=".86" height=".86"/>` : "")).join("");
+  const dots = signDots(cls);
   const sign = glyphs(`<svg viewBox="0 0 9 7" role="img" aria-label="${linkState ? linkState.text : ""}">${dots}</svg>`, "sign status " + cls);
   const words = glyphs(matrix(strip.text.length * 6 - 1 > STRIP_COLUMNS ? strip.text + GAP + strip.text : strip.text), "words");
   words.id = "stripText";
   line.replaceChildren(sign, words);
   frameStrip();
+}
+// Bovenste regel van het startscherm: links het verbindingssymbool, rechts datum en uur.
+function homeBar(line, time) {
+  const cls = linkState ? linkState.cls : "off", key = (linkState ? cls : "") + "|" + time;
+  line.className = "line";
+  if (line.dataset.text === key && line.firstChild) return;
+  line.dataset.text = key;
+  const sign = linkState ? `<g class="status ${cls}" fill="currentColor" aria-label="${linkState.text}">${signDots(cls)}</g>` : "";
+  const clock = matrix(time).replace(/^<svg[^>]*>|<\/svg>$/g, "");
+  line.innerHTML = `<svg viewBox="0 0 ${COLUMNS} 7">${sign}<g transform="translate(${COLUMNS - time.length * 6 + 1} 0)">${clock}</g></svg>`;
 }
 function paintHome() {
   if (typeof MutationObserver !== "function") return;
@@ -667,8 +678,8 @@ function paintHome() {
   // "1/1 05:01  Airco ... gelukt": datum en uur op een eigen regel.
   const m = /^(\d+\/\d+\s+\d+:\d+)\s+(.*)$/.exec(detail);
   if (!screen.children.length) screen.replaceChildren(...rows.map(() => element("div", "", "line")));
-  setRow(0, linkState ? linkState.text : "", linkState ? "status " + linkState.cls : "");
-  setRow(1, m ? m[1] : "");
+  homeBar(screen.children[0], m ? plain(m[1]) : "");
+  setRow(1, "");
   setRow(2, m ? m[2] : detail);
   if (intro >= 0) frameIntro(screen);
 }
