@@ -193,7 +193,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "4.2";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "4.3";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -509,7 +509,7 @@ function logo() {
   logoSvg = `<svg viewBox="0 0 ${width} ${LINES}" role="img" aria-label="Viva Labs">${groups.join("")}</svg>`;
   return logoSvg;
 }
-const INTRO_HOLD = 1000, INTRO_STEPS = [1, .7, .45, .25, .1], INTRO_STEP = 150;
+const INTRO_HOLD = 1500, INTRO_STEPS = [1, .88, .76, .65, .54, .44, .35, .26, .18, .11, .05], INTRO_STEP = 120;
 let intro = 0;                 // 0 = nog tonen, -1 = voorbij
 let introTimers = [];
 function endIntro(screen) {
