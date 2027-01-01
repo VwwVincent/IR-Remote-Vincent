@@ -111,13 +111,13 @@
   .rc .small{font-size:11px;letter-spacing:.5px}
   /* projector: even vol als de airco, met schermpje */
   .rc.projector{padding:12px 14px 18px;border-radius:40px}
-  .rc.projector .emitter{margin:0}
-  .rc.projector .top{position:relative;height:50px;display:flex;justify-content:center;align-items:flex-start;margin-bottom:12px}
-  .rc.projector .top button{position:absolute;left:0;top:0;width:48px;height:48px;font-size:20px}
+  .rc.projector .emitter{margin-bottom:10px}
   .rc.projector .zone{position:relative;margin-top:14px}
-  .rc.projector .zone>.round{position:absolute;bottom:0;width:54px;height:54px}
-  .rc.projector .zone>.round:first-of-type{left:0}
-  .rc.projector .zone>.round:last-of-type{right:0}
+  /* drie toetsen in de hoeken rond het draaiwiel */
+  .rc.projector .zone>.round{position:absolute;width:54px;height:54px}
+  .rc.projector .zone>.power{left:0;top:0}
+  .rc.projector .zone>.back{left:0;bottom:0}
+  .rc.projector .zone>.home{right:0;bottom:0}
   .rc.projector .small{font-size:9px}
   .rc.projector .small svg{width:19px;height:19px;margin-bottom:1px}
   .rc.projector .dpad{width:220px;height:220px;margin:0 auto 4px}
@@ -182,7 +182,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "3.5";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "3.6";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -456,20 +456,18 @@ function remotePad(s, online) {
   screen.id = "lcdKey"; state.id = "lcdState";
   info.append(glyphs(matrix("Projector")), state);
   lcd.append(element("small", "Laatste toets"), screen, info);
-  const pad = element("div", "", "dpad"), zone = element("div", "", "zone"), top = element("div", "", "top");
+  const pad = element("div", "", "dpad"), zone = element("div", "", "zone");
   pad.append(key("up", "▲", "", "1 / 2"), key("left", "◀", "", "2 / 1"), key("ok", "OK", "ok", "2 / 2"),
     key("right", "▶", "", "2 / 3"), key("down", "▼", "", "3 / 2"));
   const icon = (name, path, text) => {
-    const b = key(name, "", "round small");
+    const b = key(name, "", "round small " + name);
     b.innerHTML = `<svg viewBox="0 0 24 24"><path d="${path}"/></svg>${text}`;
     return b;
   };
-  zone.append(pad, icon("back", "M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6", "BACK"),
+  zone.append(pad, key("power", "⏻", "round red power"),    // alleen aan/uit, zonder de opstarthandeling
+    icon("back", "M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6", "BACK"),
     icon("home", "M3 11.5 12 4l9 7.5M6 10v10h12V10", "HOME"));
   const body = shell(lcd, zone);
-  // De aan/uit-toets staat linksboven, op dezelfde hoogte als het infraroodvenster.
-  top.append(key("power", "⏻", "round red"), body.firstChild);    // alleen aan/uit, zonder de opstarthandeling
-  body.prepend(top);
   body.className = "rc projector";
   return body;
 }
