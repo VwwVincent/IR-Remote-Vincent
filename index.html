@@ -132,8 +132,19 @@
   .rc.projector .small svg{width:19px;height:19px;margin-bottom:1px}
   .rc.projector .dpad{width:220px;height:220px;margin:0 auto 4px}
   .rc.projector .dpad button.ok{border-radius:50%}
-  .rc .tvkeys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 7px;margin-top:14px}
-  .rc .tvkeys button{width:100%;margin:0;padding:11px 0;font-size:11px;border-radius:12px;overflow:hidden}
+  /* tv: drie kolommen, een ruitvormig stuurkruis en twee lange wipknoppen */
+  .rc.tv .tvrow{display:grid;grid-template-columns:repeat(3,76px);justify-content:space-between;align-items:center;
+    margin:10px 6px 0}
+  .rc.tv .tvrow>button{width:76px;height:40px;margin:0;padding:0;border-radius:20px}
+  .rc.tv .tvrow>button.round{width:52px;height:52px;border-radius:50%;justify-self:center;font-size:22px}
+  .rc.tv .tvrow.bottom{align-items:start}
+  .rc.tv .rocker{display:flex;flex-direction:column;align-items:stretch;text-align:center}
+  .rc.tv .rocker button{width:76px;height:42px;margin:0;padding:0;font-size:22px;border-radius:20px 20px 6px 6px}
+  .rc.tv .rocker button:last-child{border-radius:6px 6px 20px 20px}
+  .rc.tv .rocker span{font-size:10px;letter-spacing:1px;color:#9aa2b8;padding:3px 0}
+  .rc.tv .dpad{width:200px;height:200px;margin:14px auto 12px;background:none;box-shadow:none;position:relative;isolation:isolate}
+  .rc.tv .dpad::before{content:"";position:absolute;inset:15%;z-index:-1;transform:rotate(45deg);border-radius:24px;
+    background:linear-gradient(135deg,#454c61,#1f2330 75%);box-shadow:inset 0 1px 0 #ffffff35,0 0 0 4px #151821,6px 6px 16px #000a}
   /* airco: compact genoeg om zonder scrollen te passen */
   .rc.airco{padding:12px 14px 20px;border-radius:40px}
   .rc.airco .emitter{margin-bottom:10px}
@@ -218,7 +229,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "6.3";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "6.4";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -716,7 +727,8 @@ if (typeof MutationObserver === "function")
 let actions = false, powerAt = 0, lastKey = "Klaar";
 const KEYNAMES = {up: "Omhoog", down: "Omlaag", left: "Links", right: "Rechts", ok: "OK",
   back: "Back", home: "Home", power: "Aan / uit", volup: "Volume +", voldown: "Volume -", chup: "Zender +",
-  chdown: "Zender -", mute: "Geluid uit", source: "Bron", ambilight: "Ambilight", netflix: "Netflix"};
+  chdown: "Zender -", mute: "Geluid uit", source: "Bron", ambilight: "Ambilight", netflix: "Netflix",
+  menu: "Menu", guide: "TV-gids", rewind: "Terugspoel", play: "Afspelen", ffwd: "Vooruit", pause: "Pauze"};
 
 function remotePad(s, online) {
   const group = openGroup === "TV" ? "TV" : "Projector", tv = group === "TV";
@@ -761,12 +773,37 @@ function remotePad(s, online) {
   zone.append(pad, key("power", "⏻", "round red power"),    // alleen aan/uit, zonder de opstarthandeling
     icon("back", "M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6", "BACK"),
     icon("home", "M3 11.5 12 4l9 7.5M6 10v10h12V10", "HOME"));
-  const extra = element("div", "", "tvkeys");
-  if (tv) extra.append(key("volup", "VOL +"), key("mute", "MUTE"), key("source", "BRON"), key("chup", "CH +"),
-    key("voldown", "VOL −"), key("ambilight", "AMBI"), key("netflix", "NETFLIX"), key("chdown", "CH −"));
-  const body = tv ? shell(lcd, zone, extra) : shell(lcd, zone);
-  body.className = "rc projector";
+  const body = tv ? shell(lcd, ...tvKeys(key, pad)) : shell(lcd, zone);
+  body.className = tv ? "rc projector tv" : "rc projector";
   return body;
+}
+
+// De tv: ingedeeld zoals de echte Philips-afstandsbediening, zonder de toetsen die niet gebruikt worden.
+const TVICONS = {
+  menu: "M4 10h8M4 14h8M4 18h8M17 4v2M17 10v2M13 8h2M19 8h2M17 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4",
+  source: "M3 7V5h18v14H3v-2M3 12h11M10 8l4 4-4 4",
+  back: "M20 12H4M10 6l-6 6 6 6", home: "M3 11.5 12 4l9 7.5M6 10v10h12V10",
+  guide: "M4 6h2M9 6h11M4 12h2M9 12h11M4 18h2M9 18h11",
+  rewind: "M11 6 4 12l7 6zM20 6l-7 6 7 6z", play: "M8 5l11 7-11 7z",
+  ffwd: "M4 6l7 6-7 6zM13 6l7 6-7 6z", pause: "M9 5v14M15 5v14"};
+function tvKeys(key, pad) {
+  const icon = (name, text) => {
+    const b = key(name, "", "small");
+    b.innerHTML = `<svg viewBox="0 0 24 24"><path d="${TVICONS[name]}"/></svg>${text || ""}`;
+    return b;
+  };
+  const row = (cls, ...keys) => {
+    const r = element("div", "", cls);
+    r.append(...keys);
+    return r;
+  };
+  const rocker = (up, down, text) => row("rocker", key(up, "+", ""), element("span", text), key(down, "\u2212", ""));
+  return [
+    row("tvrow", icon("menu", "MENU"), key("power", "⏻", "round red"), icon("source", "BRON")),
+    pad,
+    row("tvrow", icon("back"), icon("home"), icon("guide", "GIDS")),
+    row("tvrow", icon("rewind"), icon("play"), icon("ffwd")),
+    row("tvrow bottom", rocker("volup", "voldown", "VOL"), icon("pause"), rocker("chup", "chdown", "CH"))];
 }
 
 function remote(s, all, online) {
