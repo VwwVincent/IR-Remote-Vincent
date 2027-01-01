@@ -205,7 +205,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "5.1";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "5.2";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -975,7 +975,7 @@ function draw() {
     $("list").replaceChildren(screen, ...groups.map(g => {
       const job = jobOf(s, g);
       const b = element("button", "", "soft");
-      const label = job ? `${g}  ·  stap ${job.step + 1} van ${job.total}` : g === "Projector" || g === "Airco" ? g + " Remote" : g + "  ›";
+      const label = job ? `${g}  ·  stap ${job.step + 1} van ${job.total}` : g === "Projector" || g === "Airco" ? g : g + "  ›";
       if (job) b.append(fill(job));
       b.append(element("span", label));
       b.onclick = open_(g);
