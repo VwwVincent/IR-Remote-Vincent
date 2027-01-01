@@ -33,6 +33,7 @@
   .row{display:flex;gap:8px;align-items:center}
   .row strong{flex:1;text-align:center;font-size:40px}
   .row button{flex:1;font-size:28px}
+  .group{align-items:stretch}
   .group button{font-size:17px;flex:1;position:relative;overflow:hidden}
   .group button span{position:relative}
   .group button i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#4f6bff,#9b4fff);transition:width .25s linear}
@@ -47,21 +48,9 @@
   header{display:flex;justify-content:space-between;align-items:center}
   #burger{width:48px;height:44px;margin:0;padding:0;background:#2a3040;font-size:24px}
   #menu{margin-top:10px}
-  #list.home{margin-top:auto;padding-top:20px}
-  .group{position:relative;padding:0 76px}
-  .group button.power{position:absolute;right:0;top:8px;bottom:0;width:68px;margin:0;padding:0}
-  #fx{position:fixed;left:16px;right:16px;max-width:480px;margin:auto;pointer-events:none;z-index:5;
-    background:#1c202bee;border-radius:18px;padding:8px}
-  #fx svg{display:block;width:100%}
-  #fx .wave{fill:none;stroke-width:4;stroke-linecap:round;opacity:0;animation:wave .9s ease-out 2}
-  #fx .packet{animation:travel 1.1s ease-in-out both}
-  #fx .beam{stroke:#ff5a60;stroke-width:4;stroke-linecap:round;stroke-dasharray:10 9;opacity:0;
-    animation:beam 1.4s linear 1.4s both}
-  #fx .target{opacity:.35;animation:hit .5s ease-out 2.3s forwards}
-  @keyframes wave{0%{opacity:0}30%{opacity:1}100%{opacity:0}}
-  @keyframes travel{0%{transform:translateX(0);opacity:0}10%{opacity:1}90%{opacity:1}100%{transform:translateX(108px);opacity:0}}
-  @keyframes beam{0%{opacity:0;stroke-dashoffset:57}20%,85%{opacity:1}100%{opacity:0;stroke-dashoffset:0}}
-  @keyframes hit{to{opacity:1}}
+  #list.home{position:fixed;left:16px;right:16px;max-width:480px;margin:auto;
+    bottom:calc(env(safe-area-inset-bottom) + 16px)}
+  #fx{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:5}
   [hidden]{display:none}
 </style>
 </head>
@@ -84,11 +73,11 @@
   </form>
   <div id="notice" class="card" hidden></div>
   <div id="list"></div>
-  <div id="fx" hidden></div>
+  <canvas id="fx" hidden></canvas>
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "2.2";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "2.3";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -145,36 +134,75 @@ async function db(path, method = "GET", body) {
 
 async function send(command) {
   sentAt = Date.now();
-  if (command.action === "play" || command.action === "airco") animate(command);
+  if (command.action === "play" || command.action === "airco") animate();
   $("state").textContent = "Verzonden, even wachten…";
   try { await db("command", "PUT", {...command, at: Date.now()}); }
   catch (e) { $("state").textContent = "Verzenden mislukt. Heb je internet?"; }
 }
 
-// Beeld van de weg van een opdracht: iPhone, wifi, toestel thuis, infrarood, doel.
-let fxTimer;
-function animate(command) {
-  const p = ((status && status.patterns) || []).find(q => q.id === command.pattern);
-  const group = command.action === "airco" ? "Airco" : p ? groupOf(p) : "Toestel";
-  const icon = group === "Airco" ? "❄️" : group === "Projector" ? "📽️" : "💡";
-  const box = $("fx");
-  const waves = [9, 17, 25].map((r, i) =>
-    `<path class="wave" style="animation-delay:${i * .15}s" stroke="#6f8bff" d="M${58 + r * .7} ${50 - r * .7}a${r} ${r} 0 0 1 0 ${r * 1.4}"/>`).join("");
-  box.innerHTML = `<svg viewBox="0 0 320 96">
-    <text x="36" y="62" font-size="36" text-anchor="middle">📱</text>${waves}
-    <circle class="packet" cx="62" cy="50" r="6" fill="#6f8bff"/>
-    <rect x="146" y="36" width="28" height="30" rx="7" fill="#4f6bff"/><circle cx="160" cy="51" r="5" fill="#fff"/>
-    <path class="beam" d="M182 51H258"/><path class="beam" d="M182 40L256 27"/><path class="beam" d="M182 62L256 75"/>
-    <text class="target" x="286" y="62" font-size="36" text-anchor="middle">${icon}</text>
-    <g fill="#9aa3b8" font-size="12" text-anchor="middle"><text x="100" y="90">wifi</text><text x="220" y="90">infrarood</text></g>
-  </svg>`;
-  box.hidden = false;
+// Bij elke verzending rolt een golf van onderen naar boven: eerst blauw (wifi), dan rood (infrarood).
+let fxRun = 0;
+function animate() {
+  const canvas = $("fx");
+  if (!canvas.getContext) return;
+  const run = ++fxRun, w = innerWidth, h = innerHeight, dpr = devicePixelRatio || 1;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  canvas.hidden = false;
+  const g = canvas.getContext("2d");
+  g.scale(dpr, dpr);
+  g.lineCap = "round";
+  // De golf start net boven de knoppen op het startscherm, anders onderaan.
   const list = $("list");
-  // Op het startscherm net boven de knoppen, elders onderaan.
-  const top = list.className === "home" && list.getBoundingClientRect ? list.getBoundingClientRect().top + 16 : 0;
-  box.style.bottom = (top ? innerHeight - top + 8 : 24) + "px";
-  clearTimeout(fxTimer);
-  fxTimer = setTimeout(() => box.hidden = true, 3200);
+  const base = list.className === "home" ? list.getBoundingClientRect().top - 6 : h - 20;
+  const WAVES = 5, GAP = 190, LIFE = 1800, DOTS = 46;
+  const dots = Array.from({length: DOTS}, () => ({x: Math.random(), delay: Math.random() * 900,
+    speed: .6 + Math.random() * .6, size: 1 + Math.random() * 2.5, phase: Math.random() * 7}));
+  const hue = p => p < .35 ? 228 : p > .7 ? 356 : 228 + (p - .35) / .35 * 128;   // blauw -> paars -> rood
+  let start;
+  function frame(now) {
+    if (run !== fxRun) return;
+    start = start || now;
+    const t = now - start;
+    g.clearRect(0, 0, w, h);
+    g.globalCompositeOperation = "lighter";
+    for (let n = 0; n < WAVES; n++) {
+      const p = (t - n * GAP) / LIFE;
+      if (p <= 0 || p >= 1) continue;
+      const rise = 1 - Math.pow(1 - p, 2.2);
+      const y = base - rise * base * .88;
+      const fade = Math.sin(Math.PI * Math.min(1, p * 1.15)) * (1 - n * .12);
+      const half = w * (.14 + rise * .52), arch = 18 + rise * 70;
+      g.beginPath();
+      for (let i = 0; i <= 48; i++) {
+        const u = i / 48 * 2 - 1;                // -1 links, 1 rechts
+        const calm = 1 - u * u;                   // randen lopen uit
+        const ripple = Math.sin(u * 6 + t / 140 + n * 1.7) * 7 + Math.sin(u * 13 - t / 95 + n) * 3.5;
+        const x = w / 2 + u * half, yy = y + u * u * arch + ripple * calm;
+        i ? g.lineTo(x, yy) : g.moveTo(x, yy);
+      }
+      const edge = g.createLinearGradient(w / 2 - half, 0, w / 2 + half, 0);
+      const color = a => `hsla(${hue(p)},100%,64%,${a})`;
+      edge.addColorStop(0, color(0)); edge.addColorStop(.5, color(1)); edge.addColorStop(1, color(0));
+      g.strokeStyle = edge;
+      for (const [width, alpha] of [[34, .07], [16, .16], [7, .35], [2.5, .95]]) {
+        g.lineWidth = width; g.globalAlpha = fade * alpha; g.stroke();
+      }
+    }
+    for (const d of dots) {
+      const p = (t - d.delay) / (LIFE * d.speed + 500);
+      if (p <= 0 || p >= 1) continue;
+      g.globalAlpha = Math.sin(Math.PI * p) * .8;
+      g.fillStyle = `hsl(${hue(p)},100%,72%)`;
+      g.beginPath();
+      g.arc(w / 2 + (d.x - .5) * w * (.25 + p * .7) + Math.sin(t / 260 + d.phase) * 10,
+            base - p * base * .85, d.size, 0, 7);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    if (t < WAVES * GAP + LIFE) requestAnimationFrame(frame);
+    else canvas.hidden = true;
+  }
+  requestAnimationFrame(frame);
 }
 
 function element(tag, text, cls) {
