@@ -241,6 +241,11 @@
   #lookList{margin:0 18px}
   html.contrast .rc button.empty{color:#c8c8c8!important;outline:2px dashed #c8c8c8}
   html.eco .rc button.empty{box-shadow:none!important}
+  /* Startscherm en afstandsbedieningen: de pagina zelf kan nergens verschuiven, ook niet in de strook onderaan. */
+  html:has(#list.home,#list.remote),html:has(#list.home,#list.remote) body{overflow:hidden;height:100%;overscroll-behavior:none}
+  html:has(#list.home,#list.remote):not(.cw,.ccw) body{position:fixed;left:0;top:0;width:100%;box-sizing:border-box}
+  html:has(#list.home,#list.remote):has(#menu[hidden]),
+  html:has(#list.home,#list.remote):has(#menu[hidden]) *{touch-action:none}
   [hidden]{display:none}
 </style>
 </head>
@@ -277,7 +282,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "8.4";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "8.5";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
