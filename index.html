@@ -50,7 +50,9 @@
     <input id="password" type="password" placeholder="Wachtwoord" autocomplete="current-password" required>
     <button>Aanmelden</button>
   </form>
+  <div id="notice" class="card" hidden></div>
   <div id="list"></div>
+  <button id="links" class="soft" hidden>Siri-links</button>
   <button id="update" hidden></button>
   <button id="check" class="soft">Controleer op updates</button>
   <div id="version" class="muted" style="text-align:center;margin:8px 0"></div>
@@ -58,7 +60,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "1.9";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "2.0";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -248,6 +250,81 @@ function edit(p, all) {
   scrollTo(0, 0);
 }
 
+// ---- Siri: een link met een opdracht erin, bv. #k=...&patroon=3 of #k=...&airco=uit ----
+let pending = location.hash.includes("k=") ? location.hash.slice(1) : null;
+
+function notice(text) {
+  $("notice").textContent = text;
+  $("notice").hidden = !text;
+}
+
+async function linkKey() {
+  let key = await db("linkkey");
+  if (!key) {
+    key = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, "0")).join("");
+    await db("linkkey", "PUT", key);
+  }
+  return key;
+}
+
+async function runLink() {
+  if (!pending || !status) return;
+  const q = new URLSearchParams(pending);
+  pending = null;                                            // nooit twee keer
+  history.replaceState(null, "", location.pathname + location.search);
+  if (q.get("k") !== await linkKey()) return notice("Deze link is niet geldig. Maak een nieuwe via Siri-links.");
+  if (Date.now() - status.seen > 75000) return notice("Niet uitgevoerd: het toestel thuis is offline.");
+  let command, group, name;
+  if (q.get("airco")) {
+    const a = status.airco || {temp: 20, mode: 4, fan: 0};
+    // Siri kan "21" of "21 graden" meegeven.
+    if (q.has("temp") && isNaN(parseInt(q.get("temp"), 10))) return notice("Niet uitgevoerd: geen geldig aantal graden.");
+    const number = (key, low, high) => q.has(key) ? Math.min(high, Math.max(low, parseInt(q.get(key), 10) || 0)) : a[key];
+    command = {action: "airco", on: q.get("airco") === "aan",
+      temp: number("temp", 16, 30), mode: number("mode", 0, 4), fan: number("fan", 0, 4)};
+    group = "Airco"; name = "Airco " + q.get("airco");
+  } else {
+    const p = (status.patterns || []).find(x => x.id === Number(q.get("patroon")));
+    if (!p) return notice("Niet uitgevoerd: dit patroon bestaat niet meer.");
+    command = {action: "play", pattern: p.id, step: -1};
+    group = groupOf(p); name = p.name;
+  }
+  if (blocked(status, group)) return notice(`Niet uitgevoerd: ${group} is nog bezig.`);
+  await send(command);
+  notice("Opdracht verzonden: " + name);
+}
+
+async function showLinks() {
+  if (!status) return;
+  let key;
+  try { key = await linkKey(); } catch (e) { return notice("Geen verbinding."); }
+  draft = true;                                              // niet hertekenen
+  const card = element("div", "", "card");
+  card.append(element("b", "Siri-links"),
+    element("div", "Tik om een link te kopiëren. Plak hem in de Opdrachten-app bij de actie Open URL's. Deel hem met niemand.", "muted"));
+  const add = (label, query) => {
+    const b = element("button", label, "soft");
+    b.onclick = async () => {
+      const url = location.origin + location.pathname + "#k=" + key + "&" + query;
+      try { await navigator.clipboard.writeText(url); notice("Gekopieerd: " + label); }
+      catch (e) { prompt("Kopieer deze link", url); }
+    };
+    card.append(b);
+  };
+  (status.patterns || []).forEach(p => add(p.name, "patroon=" + p.id));
+  if (status.airco) {
+    add("Airco aan (laatste instelling)", "airco=aan");
+    add("Airco uit", "airco=uit");
+    add("Airco op … graden", "airco=aan&temp=");     // de opdracht plakt het getal erachter
+  }
+  const back = element("button", "Terug");
+  back.onclick = () => { draft = null; drawn = ""; notice(""); draw(); };
+  card.append(back);
+  $("list").replaceChildren(card);
+}
+$("links").onclick = showLinks;
+addEventListener("hashchange", () => { if (location.hash.includes("k=")) { pending = location.hash.slice(1); refresh(); } });
+
 function draw() {
   const s = status, online = s && Date.now() - s.seen < 75000;
   if (Date.now() - sentAt > 3000) {
@@ -324,7 +401,7 @@ function draw() {
 
 async function refresh() {
   if (document.hidden || !localStorage.refresh) return;
-  try { status = await db("status"); draw(); }
+  try { status = await db("status"); draw(); await runLink(); }
   catch (e) { $("state").textContent = "Geen verbinding."; }
 }
 
@@ -332,6 +409,8 @@ function show() {
   const ready = API_KEY && DB_URL, inside = !!localStorage.refresh;
   $("login").hidden = !ready || inside;
   $("logout").hidden = !inside;
+  $("links").hidden = !inside;
+  if (pending && !inside) notice("Meld eerst aan, daarna wordt de opdracht uitgevoerd.");
   if (!ready) $("state").textContent = "Vul eerst config.js in.";
   if (!inside) { $("list").replaceChildren(); drawn = ""; draft = null; }
   if (ready && inside) refresh();
