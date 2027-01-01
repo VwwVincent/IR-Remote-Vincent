@@ -163,7 +163,11 @@
   #list.home .group button{white-space:nowrap}
   .lcd .status.off{color:#ff6b70}
   .lcd .status.warn{color:#f0b13c}
-  main:has(#homeLcd) #state{display:none}
+  main:has(#homeLcd) #state,main:has(.rc) #state{display:none}
+  .lcd .strip{display:flex;justify-content:space-between;margin-bottom:7px}
+  .lcd .strip .sign{width:5.806%}
+  .lcd .strip .words{width:90.97%}
+  .lcd .strip svg{width:100%;height:auto;max-width:none}
   .rc .label{margin:14px 0 8px;text-align:center;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#8992ad}
   .rc .temp{display:flex;justify-content:center;gap:34px;margin-top:20px}
   @keyframes pulse{to{opacity:.45}}
@@ -205,7 +209,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "5.2";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "5.3";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -228,7 +232,9 @@ function aircoCard(s, online) {
   };
   const lcd = element("div", "", "lcd"), info = element("div", "", "info");
   info.append(glyphs(matrix(MODES[pick.mode])), glyphs(matrix("Vent " + FANS[pick.fan])));
-  lcd.append(element("small", "Laatst: " + describe(s.airco).replace("ventilator", "vent.")), glyphs(degrees(pick.temp), "big"), info);
+  const line = element("div", "", "strip");
+  line.id = "strip";
+  lcd.append(line, element("small", "Laatst: " + describe(s.airco).replace("ventilator", "vent.")), glyphs(degrees(pick.temp), "big"), info);
   const temp = element("div", "", "temp");
   temp.append(button("−", "", () => pick.temp = Math.max(16, pick.temp - 1)),
     button("+", "", () => pick.temp = Math.min(30, pick.temp + 1)));
@@ -596,6 +602,10 @@ function setRow(n, text, cls) {
   frameRow(row, line.firstChild);
 }
 setInterval(() => {
+  if (typeof MutationObserver === "function" && $("strip") && strip.text.length * 6 - 1 > STRIP_COLUMNS) {
+    strip.step = (strip.step + 1) % (HOLD + (strip.text.length + GAP.length) * 6);
+    frameStrip();
+  }
   const screen = typeof MutationObserver === "function" && $("homeLcd");
   if (!screen) return;
   if (intro >= 0) return;      // de regels wachten tot de intro voorbij is
@@ -607,13 +617,51 @@ setInterval(() => {
   });
 }, 60);
 let linkState = null;          // laatst bekende toestand van het toestel thuis
+
+// Op de afstandsbedieningen: bovenaan het scherm een symbooltje voor de verbinding, ernaast datum en uur.
+const SIGNS = {                // 9 bij 7 puntjes
+  on:   [".#######.", "#.......#", "..#####..", ".#.....#.", "...###...", ".........", "....#...."],
+  off:  [".........", "..#...#..", "...#.#...", "....#....", "...#.#...", "..#...#..", "........."],
+  warn: ["....#....", "...#.#...", "..#.#.#..", "..#.#.#..", ".#.....#.", ".#..#..#.", "#########"],
+};
+const strip = {text: "", step: 0};
+const STRIP_LEFT = 14, STRIP_COLUMNS = COLUMNS - STRIP_LEFT;
+function frameStrip() {
+  const text = $("stripText");
+  if (!text || !text.firstChild) return;
+  const width = strip.text.length * 6 - 1;
+  // Kort: rechts uitgelijnd. Lang: even stilstaan en dan kolom per kolom opschuiven.
+  const x = width > STRIP_COLUMNS ? Math.max(0, strip.step - HOLD) : width - STRIP_COLUMNS;
+  text.firstChild.setAttribute("viewBox", `${x} 0 ${STRIP_COLUMNS} 7`);
+}
+function paintStrip(detail) {
+  const line = $("strip");
+  if (!line) return;
+  const m = /^(\d+\/\d+\s+\d+:\d+)\s+(.*)$/.exec(detail);
+  // Gelukt: enkel datum en uur. Al het andere (mislukt, verzonden, fout) staat er voluit bij.
+  const text = plain(m ? (/gelukt\s*$/i.test(m[2]) ? m[1] : `${m[1]} ${m[2]}`) : detail);
+  if (strip.text !== text) strip.step = 0;
+  strip.text = text;
+  const cls = linkState ? linkState.cls : "off", key = cls + "|" + text;
+  if (line.dataset.key === key && line.firstChild) return;
+  line.dataset.key = key;
+  const dots = (SIGNS[cls] || SIGNS.off).flatMap((row, y) => [...row].map((v, x) =>
+    v === "#" ? `<rect x="${x}" y="${y}" width=".86" height=".86"/>` : "")).join("");
+  const sign = glyphs(`<svg viewBox="0 0 9 7" role="img" aria-label="${linkState ? linkState.text : ""}">${dots}</svg>`, "sign status " + cls);
+  const words = glyphs(matrix(strip.text.length * 6 - 1 > STRIP_COLUMNS ? strip.text + GAP + strip.text : strip.text), "words");
+  words.id = "stripText";
+  line.replaceChildren(sign, words);
+  frameStrip();
+}
 function paintHome() {
   if (typeof MutationObserver !== "function") return;
   const screen = $("homeLcd"), state = $("state");
-  if (!screen) return;
+  if (!screen && !$("strip")) return;
   const badge = state.querySelector(".badge");
   if (badge) linkState = {text: badge.textContent.replace(/^[●○]\s*/, ""), cls: badge.className.replace("badge", "").trim()};
   const detail = badge ? (state.querySelector("div") || {}).textContent || "" : state.textContent;
+  paintStrip(detail);
+  if (!screen) return;
   // "1/1 05:01  Airco ... gelukt": datum en uur op een eigen regel.
   const m = /^(\d+\/\d+\s+\d+:\d+)\s+(.*)$/.exec(detail);
   if (!screen.children.length) screen.replaceChildren(...rows.map(() => element("div", "", "line")));
@@ -674,7 +722,9 @@ function remotePad(s, online) {
   const state = glyphs(matrix(projectorOn(s) ? "Aan" : "Uit"));
   screen.id = "lcdKey"; state.id = "lcdState";
   info.append(glyphs(matrix("Projector")), state);
-  lcd.append(element("small", "Laatste toets"), screen, info);
+  const line = element("div", "", "strip");
+  line.id = "strip";
+  lcd.append(line, element("small", "Laatste toets"), screen, info);
   const pad = element("div", "", "dpad"), zone = element("div", "", "zone");
   pad.append(key("up", "▲", "", "1 / 2"), key("left", "◀", "", "2 / 1"), key("ok", "OK", "ok", "2 / 2"),
     key("right", "▶", "", "2 / 3"), key("down", "▼", "", "3 / 2"));
@@ -730,7 +780,7 @@ function fit() {
   if (!body) return;
   body.style.transform = "";
   // Verkleinen als de bediening niet tussen de status en de onderrand past.
-  const room = box($("list")).bottom - box($("state")).bottom - 10;
+  const room = box($("list")).bottom - box($("title")).bottom - 14;
   const k = Math.min(1, room / body.offsetHeight);
   if (k < 1) {
     body.style.transformOrigin = "bottom center";
