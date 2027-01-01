@@ -84,16 +84,26 @@
   .dpad button.ok:active{transform:translateY(4px);box-shadow:inset 0 3px 8px #000a,0 1px 0 #1b2470}
   .rc button.empty{color:#6d7590;outline:2px dashed #59627f;outline-offset:-6px}
   .rc button.waiting,.dpad button.waiting{background:#c9831f;color:#fff;animation:pulse .7s ease-in-out infinite alternate}
-  #list.home .group{margin-top:16px;gap:12px}
-  #list.home .group button{height:68px;margin:0;border-radius:24px;font-size:19px;font-weight:600;letter-spacing:.5px;
-    background:linear-gradient(#485066,#262b38 60%,#1f232e);
-    box-shadow:inset 0 1px 0 #ffffff40,inset 0 -3px 6px #0006,0 6px 0 #0a0b0f,0 12px 18px #000a;
-    transition:transform .07s,box-shadow .07s}
-  #list.home .group button.power{flex:0 0 68px;border-radius:50%;font-size:28px;color:#ff8085}
-  #list.home .group button.power.on{color:#fff;background:radial-gradient(circle at 40% 28%,#5fe0a8,#1d7a57 75%);
-    box-shadow:inset 0 2px 2px #ffffff55,0 6px 0 #0d3d2b,0 0 22px #35c98b88}
-  #list.home .group button:active{transform:translateY(5px);filter:brightness(1.3);
-    box-shadow:inset 0 3px 8px #000a,0 1px 0 #0a0b0f}
+  /* startscherm: donker glas met een lichtrand in de kleuren van de golf (blauw, paars, rood) */
+  #list.home .group{margin-top:16px;gap:14px}
+  #list.home .group button{height:68px;margin:0;border-radius:22px;border:1.5px solid transparent;
+    font-size:15px;font-weight:600;letter-spacing:4px;text-transform:uppercase;
+    background:linear-gradient(#131726,#131726) padding-box,
+      linear-gradient(90deg,#4f6bff,#a84cff,#ff4d6d,#a84cff,#4f6bff) border-box;
+    background-size:100% 100%,200% 100%;animation:flow 6s linear infinite;
+    box-shadow:0 0 18px #6a5cff40,inset 0 0 22px #6a5cff2e;transition:transform .1s,box-shadow .1s}
+  #list.home .group button:not(.power)::before{content:"";position:absolute;inset:0;opacity:.55;pointer-events:none;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='68' fill='none'%3E%3Cpath d='M0 50Q40 34 80 50T160 50' stroke='%234f6bff' stroke-width='1.5'/%3E%3Cpath d='M0 55Q40 66 80 55T160 55' stroke='%23a84cff' stroke-width='1'/%3E%3C/svg%3E") repeat-x;
+    animation:drift 5s linear infinite}
+  #list.home .group button span{text-shadow:0 0 12px #8f9bffcc}
+  #list.home .group button.power{flex:0 0 68px;border-radius:50%;font-size:28px;letter-spacing:0;color:#cfd4ff;
+    text-shadow:0 0 12px #8f9bff}
+  #list.home .group button.power.on{color:#7dffc4;text-shadow:0 0 12px #35e89b;
+    background:radial-gradient(circle,#12402f,#101a22 72%) padding-box,conic-gradient(#35e89b,#3fd8ff,#35e89b) border-box;
+    animation:none;box-shadow:0 0 24px #35e89b80,inset 0 0 18px #35e89b55}
+  #list.home .group button:active{transform:scale(.96);box-shadow:0 0 34px #a84cffaa,inset 0 0 30px #6a5cff88}
+  @keyframes flow{from{background-position:0 0,0 0}to{background-position:0 0,200% 0}}
+  @keyframes drift{to{background-position:160px 0}}
   .rc .small{white-space:pre-line}
   #back{flex:0 0 40px;width:40px;height:40px;margin:0 8px 0 -8px;padding:0 0 4px;background:none;font-size:38px;font-weight:300;line-height:1}
   #title{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -171,7 +181,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "3.1";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "3.2";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
