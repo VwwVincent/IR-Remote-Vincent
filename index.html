@@ -141,10 +141,14 @@
     filter:drop-shadow(0 0 3px #6fe6d088)}
   .lcd .big svg{height:30px}
   .lcd .big svg.digits{height:44px}
-  .lcd.home{min-height:58px;margin-top:8px;padding:10px 12px;display:flex;flex-direction:column;align-items:center;
-    justify-content:center;gap:5px}
-  .lcd div.line svg{height:11px}
-  .lcd div.status svg{height:13px}
+  .lcd.home{margin-top:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+  .lcd.home div.line{display:block;height:auto;aspect-ratio:155/7}
+  .lcd.home div.line svg{width:100%;height:100%;max-width:none}
+  .lcd.home{position:relative}
+  .lcd.home.starting div.line{visibility:hidden}
+  .lcd.home .intro{position:absolute;left:12px;right:12px;top:0;bottom:0;display:flex;align-items:center}
+  .lcd.home .intro svg{width:100%;height:auto;max-width:none;aspect-ratio:53/7}
+  #list.home .group button{white-space:nowrap}
   .lcd .status.off{color:#ff6b70}
   .lcd .status.warn{color:#f0b13c}
   main:has(#homeLcd) #state{display:none}
@@ -189,7 +193,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "3.9";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "4.0";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -432,17 +436,60 @@ function glyphs(svg, cls) {
 }
 
 // Schermpje op het startscherm: neemt over wat anders boven aan de pagina staat.
-function wrap(text, width) {
-  const plain = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/…/g, "...");
-  const lines = [""];
-  for (const word of plain.split(/\s+/).filter(Boolean).flatMap(w => w.match(new RegExp(".{1," + width + "}", "g")))) {
-    const line = lines[lines.length - 1];
-    if (!line) lines[lines.length - 1] = word;
-    else if (line.length + 1 + word.length <= width) lines[lines.length - 1] = line + " " + word;
-    else lines.push(word);
+// Het scherm heeft een vaste maat: 3 regels van 26 tekens. Wat niet past, schuift kolom per kolom voorbij.
+const COLUMNS = 26 * 6 - 1, GAP = "     ", HOLD = 14;
+const rows = [0, 1, 2].map(() => ({text: "", cls: "", step: 0}));
+const plain = text => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/…/g, "...").replace(/\s+/g, " ").trim();
+const long = row => row.text.length * 6 - 1 > COLUMNS;
+// Bij het openen schuift eerst de naam van de makers voorbij, in grote letters over het hele scherm.
+const INTRO = "VIVA LABS", INTRO_WIDTH = INTRO.length * 6 - 1, INTRO_HOLD = 26;
+let intro = 0;                 // stap van de intro, -1 = voorbij
+function frameIntro(screen) {
+  let big = screen.querySelector(".intro");
+  if (intro < 0) {
+    if (big) big.remove();
+    screen.classList.remove("starting");
+    return;
   }
-  return lines.filter(Boolean);
+  if (!big) {
+    big = glyphs(matrix(INTRO), "intro");
+    screen.append(big);
+    screen.classList.add("starting");
+  }
+  // Van rechts binnen, even stilstaan in het midden, links weer buiten.
+  const x = intro < INTRO_WIDTH ? intro - INTRO_WIDTH : Math.max(0, intro - INTRO_WIDTH - INTRO_HOLD);
+  big.firstChild.setAttribute("viewBox", `${x} 0 ${INTRO_WIDTH} 7`);
+  if (x > INTRO_WIDTH) { intro = -1; frameIntro(screen); }
 }
+function frameRow(row, svg) {
+  const width = row.text.length * 6 - 1;
+  // Kort: gecentreerd. Lang: eerst even stilstaan, dan telkens één kolom opschuiven.
+  const x = long(row) ? Math.max(0, row.step - HOLD) : -Math.floor((COLUMNS - Math.max(0, width)) / 2);
+  svg.setAttribute("viewBox", `${x} 0 ${COLUMNS} 7`);
+}
+function setRow(n, text, cls) {
+  const row = rows[n], screen = $("homeLcd");
+  text = plain(text);
+  if (row.text !== text) row.step = 0;
+  row.text = text; row.cls = cls || "";
+  const line = screen.children[n];
+  line.className = "line " + row.cls;
+  if (line.dataset.text === text && line.firstChild) return;
+  line.dataset.text = text;
+  line.innerHTML = matrix(long(row) ? text + GAP + text : text);
+  frameRow(row, line.firstChild);
+}
+setInterval(() => {
+  const screen = typeof MutationObserver === "function" && $("homeLcd");
+  if (!screen) return;
+  if (intro >= 0) return;      // de regels wachten tot de intro voorbij is
+  rows.forEach((row, n) => {
+    const line = screen.children[n];
+    if (!long(row) || !line || !line.firstChild) return;
+    row.step = (row.step + 1) % (HOLD + (row.text.length + GAP.length) * 6);
+    frameRow(row, line.firstChild);
+  });
+}, 60);
 let linkState = null;          // laatst bekende toestand van het toestel thuis
 function paintHome() {
   if (typeof MutationObserver !== "function") return;
@@ -451,14 +498,35 @@ function paintHome() {
   const badge = state.querySelector(".badge");
   if (badge) linkState = {text: badge.textContent.replace(/^[●○]\s*/, ""), cls: badge.className.replace("badge", "").trim()};
   const detail = badge ? (state.querySelector("div") || {}).textContent || "" : state.textContent;
-  const rows = [];
-  if (linkState) rows.push(...wrap(linkState.text, 26).map(t => glyphs(matrix(t), "line status " + linkState.cls)));
   // "1/1 05:01  Airco ... gelukt": datum en uur op een eigen regel.
   const m = /^(\d+\/\d+\s+\d+:\d+)\s+(.*)$/.exec(detail);
-  for (const part of m ? [m[1], m[2]] : [detail])
-    rows.push(...wrap(part, 26).map(t => glyphs(matrix(t), "line")));
-  screen.replaceChildren(...rows);
+  if (!screen.children.length) screen.replaceChildren(...rows.map(() => element("div", "", "line")));
+  setRow(0, linkState ? linkState.text : "", linkState ? "status " + linkState.cls : "");
+  setRow(1, m ? m[1] : "");
+  setRow(2, m ? m[2] : detail);
+  if (intro >= 0) frameIntro(screen);
 }
+// De intro loopt sneller dan de gewone tekst en duurt zo een viertal seconden.
+setInterval(() => {
+  const screen = typeof MutationObserver === "function" && $("homeLcd");
+  if (!screen || intro < 0 || document.hidden) return;
+  frameIntro(screen);
+  if (intro >= 0) intro++;
+}, 32);
+// Wie meteen op een toets drukt, ziet direct het antwoord in plaats van de intro.
+document.addEventListener("click", () => {
+  const screen = typeof MutationObserver === "function" && $("homeLcd");
+  if (screen && intro >= 0) { intro = -1; frameIntro(screen); }
+}, true);
+// Na een minuut of langer weg geldt het weer als openen.
+let leftAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) leftAt = Date.now();
+  else if (leftAt && Date.now() - leftAt > 60000) {
+    intro = 0;
+    rows.forEach(row => row.step = 0);
+  }
+});
 if (typeof MutationObserver === "function")
   new MutationObserver(paintHome).observe($("state"), {childList: true, characterData: true, subtree: true});
 
