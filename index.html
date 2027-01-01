@@ -125,13 +125,13 @@
   /* airco: compact genoeg om zonder scrollen te passen */
   .rc.airco{padding:12px 14px 20px;border-radius:40px}
   .rc.airco .emitter{margin-bottom:10px}
-  .rc.airco .temp{margin-top:14px}
-  .rc.airco .round{width:52px;height:52px}
+  .rc.airco .temp{margin-top:14px;gap:10px}
+  .rc.airco .temp button{flex:1;margin:0;padding:0;height:42px;border-radius:12px;font-size:24px}
   .rc.airco .label{margin:12px 0 6px}
   .rc.airco .chips{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin:0}
   .rc.airco .chips button{padding:12px 0;font-size:10.5px;letter-spacing:-.3px;border-radius:12px;overflow:hidden}
-  .rc .pair{display:flex;gap:10px;margin-top:16px}
-  .rc .pair button{margin:0;padding:14px 6px}
+  .rc .pair{display:flex;justify-content:center;gap:10px;margin-top:16px}
+  .rc .pair button,.rc.airco .pair button{width:104px;margin:0;padding:8px 6px;font-size:14px;border-radius:12px}
   .lcd{border-radius:16px;padding:8px 14px 10px;text-align:center;color:#6fe6d0;
     background:linear-gradient(#171d1f,#222a2c);box-shadow:inset 0 4px 12px #000c,0 0 0 5px #12141b,0 0 0 6px #ffffff14}
   .lcd small{display:block;font:11px ui-monospace,Menlo,monospace;letter-spacing:1px;text-transform:uppercase;opacity:.55}
@@ -182,7 +182,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "3.7";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "3.8";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -207,8 +207,8 @@ function aircoCard(s, online) {
   info.append(glyphs(matrix(MODES[pick.mode])), glyphs(matrix("Vent " + FANS[pick.fan])));
   lcd.append(element("small", "Laatst: " + describe(s.airco).replace("ventilator", "vent.")), glyphs(degrees(pick.temp), "big"), info);
   const temp = element("div", "", "temp");
-  temp.append(button("−", "round", () => pick.temp = Math.max(16, pick.temp - 1)),
-    button("+", "round", () => pick.temp = Math.min(30, pick.temp + 1)));
+  temp.append(button("−", "", () => pick.temp = Math.max(16, pick.temp - 1)),
+    button("+", "", () => pick.temp = Math.min(30, pick.temp + 1)));
   const apply = button("▶ Aan", "blue", () => { flash(); send({action: "airco", on: true, ...pick}); });
   const off = button("⏻ Uit", "red", () => { flash(); send({action: "airco", on: false, ...pick}); });
   apply.disabled = off.disabled = !online || blocked(s, "Airco");
