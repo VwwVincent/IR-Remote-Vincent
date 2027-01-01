@@ -2,14 +2,14 @@
 <html lang="nl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="IR-Remote">
 <title>IR-Remote</title>
 <link rel="apple-touch-icon" href="icon.png">
 <style>
-  *{touch-action:manipulation}   /* geen zoom bij dubbeltikken */
+  *{touch-action:pan-x pan-y}   /* niet zoomen: niet met twee vingers en niet bij dubbeltikken */
   button,.row,summary{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   body{margin:0;background:#11131a;color:#fff;font:17px -apple-system,system-ui,sans-serif;
     padding:calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 24px)}
@@ -47,10 +47,14 @@
     min-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 44px)}
   header{display:flex;justify-content:space-between;align-items:center}
   #burger{width:48px;height:44px;margin:0;padding:0;background:#2a3040;font-size:24px}
-  #menu{margin-top:10px}
   #list.remote{pointer-events:none}
   #list.remote>*{pointer-events:auto}
-  #menu,#notice{position:relative;z-index:3}
+  #notice,#update{position:relative;z-index:8}
+  header{position:relative;z-index:12}
+  /* Het menu zweeft boven alles, met de rest van het scherm gedimd erachter. */
+  #menu{position:fixed;z-index:10;left:16px;right:16px;max-width:480px;margin:0 auto;box-sizing:border-box;
+    top:calc(env(safe-area-inset-top) + 74px);max-height:calc(100dvh - env(safe-area-inset-top) - 94px);
+    overflow-y:auto;overscroll-behavior:contain;box-shadow:0 0 0 100vmax #000a}
   #list.home,#list.remote{position:fixed;left:16px;right:16px;max-width:480px;margin:auto;
     bottom:calc(env(safe-area-inset-bottom) + 16px)}
   #fx{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:5}
@@ -85,7 +89,7 @@
   .rc button.empty{color:#6d7590;outline:2px dashed #59627f;outline-offset:-6px}
   .rc button.waiting,.dpad button.waiting{background:#c9831f;color:#fff;animation:pulse .7s ease-in-out infinite alternate}
   /* startscherm: dezelfde behuizing en rustige knoppen als de airco-bediening */
-  #list.home{padding:12px 14px 30px;border-radius:40px;max-width:340px;
+  #list.home{padding:12px 14px 22px;border-radius:40px;max-width:340px;
     background:linear-gradient(105deg,#14161c 0%,#3a4050 14%,#2a2f3c 45%,#232733 80%,#101217 100%);
     box-shadow:inset 0 2px 1px #ffffff40,inset 0 -6px 10px #0009,0 22px 34px #000b,0 4px 0 #0b0c10}
   #list.home::before{content:"";display:block;width:96px;height:16px;margin:0 auto 4px;border-radius:10px;
@@ -99,12 +103,12 @@
   #list.home .group button.power.on{background:linear-gradient(#3fc98f,#1d7a57)}
   #list.home .group button:active{transform:translateY(4px);filter:brightness(1.35);
     box-shadow:inset 0 2px 6px #000a,0 1px 0 #0d0f14}
-  /* Het merk, klein in de behuizing gegraveerd: donkere groef met een lichtrandje eronder. */
+  /* Het merk, klein in reliëf op de behuizing. */
   #list.home,.rc{position:relative}
   #list.home{position:fixed}
-  #list.home::after,.rc::after{content:"VIVA LABS";position:absolute;left:0;right:0;bottom:9px;text-align:center;
-    pointer-events:none;font:800 9px/1 -apple-system,system-ui,sans-serif;letter-spacing:3.5px;text-indent:3.5px;
-    color:rgba(6,8,13,.85);text-shadow:0 1px 0 rgba(255,255,255,.26)}
+  #list.home::after,.rc::after{content:"VIVA LABS";position:absolute;right:28px;top:15px;white-space:nowrap;
+    pointer-events:none;font:800 10px/1 -apple-system,system-ui,sans-serif;letter-spacing:1.5px;
+    color:#7c849c;text-shadow:0 -1px 0 #000c,0 1px 0 #ffffff30}
   .rc .small{white-space:pre-line}
   #back{flex:0 0 40px;width:40px;height:40px;margin:0 8px 0 -8px;padding:0 0 4px;background:none;font-size:38px;font-weight:300;line-height:1}
   #title{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -116,7 +120,7 @@
     stroke-linecap:round;stroke-linejoin:round}
   .rc .small{font-size:11px;letter-spacing:.5px}
   /* projector: even vol als de airco, met schermpje */
-  .rc.projector{padding:12px 14px 28px;border-radius:40px}
+  .rc.projector{padding:12px 14px 18px;border-radius:40px}
   .rc.projector .emitter{margin-bottom:10px}
   .rc.projector .zone{position:relative;margin-top:14px}
   /* drie toetsen in de hoeken rond het draaiwiel */
@@ -129,7 +133,7 @@
   .rc.projector .dpad{width:220px;height:220px;margin:0 auto 4px}
   .rc.projector .dpad button.ok{border-radius:50%}
   /* airco: compact genoeg om zonder scrollen te passen */
-  .rc.airco{padding:12px 14px 30px;border-radius:40px}
+  .rc.airco{padding:12px 14px 20px;border-radius:40px}
   .rc.airco .emitter{margin-bottom:10px}
   .rc.airco .temp{margin-top:14px;gap:10px}
   .rc.airco .temp button{flex:1;margin:0;padding:0;height:42px;border-radius:12px;font-size:24px}
@@ -199,7 +203,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "4.6";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "4.7";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -916,6 +920,15 @@ addEventListener("resize", turned);
 addEventListener("orientationchange", () => setTimeout(turned, 250));
 orient();
 $("burger").onclick = () => $("menu").hidden = !$("menu").hidden;
+// Naast het menu tikken sluit het, zonder dat de toets eronder reageert.
+document.addEventListener("click", e => {
+  if ($("menu").hidden || e.target.closest("#menu,#burger")) return;
+  e.preventDefault(); e.stopPropagation();
+  $("menu").hidden = true;
+}, true);
+// Safari negeert user-scalable, dus knijpen om te zoomen wordt hier tegengehouden.
+["gesturestart", "gesturechange"].forEach(type => document.addEventListener(type, e => e.preventDefault()));
+document.addEventListener("touchmove", e => { if (e.touches.length > 1) e.preventDefault(); }, {passive: false});
 $("signin").onclick = () => { $("menu").hidden = true; $("email").focus(); };
 addEventListener("hashchange", () => { if (location.hash.includes("k=")) { pending = location.hash.slice(1); refresh(); } });
 
@@ -1047,6 +1060,7 @@ async function checkUpdate(asked) {
   try {
     const latest = (await call("version.json?t=" + Date.now(), {cache: "no-store"})).version;
     if (latest !== VERSION) {
+      if (asked) $("menu").hidden = true;
       $("update").hidden = false;
       $("update").textContent = "Bijwerken naar versie " + latest;
       $("update").onclick = async () => {
