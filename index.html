@@ -133,6 +133,16 @@
   .rc .label{margin:14px 0 8px;text-align:center;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#8992ad}
   .rc .temp{display:flex;justify-content:center;gap:34px;margin-top:20px}
   @keyframes pulse{to{opacity:.45}}
+  /* Gsm gekanteld: de pagina draait terug, zodat ze rechtop lijkt te blijven. */
+  html{background:#11131a}
+  html.cw,html.ccw{overflow:hidden;height:100%}
+  html.cw body,html.ccw body{position:fixed;left:0;top:0;width:100dvh;height:100dvw;box-sizing:border-box;
+    overflow-y:auto;transform-origin:0 0;
+    padding:calc(env(safe-area-inset-left) + 12px) 16px calc(env(safe-area-inset-right) + 12px)}
+  html.ccw body{transform:rotate(-90deg) translateX(-100%)}
+  html.cw body{transform:rotate(90deg) translateY(-100%)}
+  html.cw main,html.ccw main{min-height:0}
+  html.cw #list.home,html.cw #list.remote,html.ccw #list.home,html.ccw #list.remote{bottom:16px}
   [hidden]{display:none}
 </style>
 </head>
@@ -161,7 +171,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "3.0";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "3.1";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -255,7 +265,7 @@ let fxRun = 0;
 function animate(short) {
   const canvas = $("fx");
   if (!canvas.getContext) return;
-  const run = ++fxRun, w = innerWidth, h = innerHeight, dpr = devicePixelRatio || 1;
+  const run = ++fxRun, w = viewWidth(), h = viewHeight(), dpr = devicePixelRatio || 1;
   canvas.width = w * dpr; canvas.height = h * dpr;
   canvas.hidden = false;
   const g = canvas.getContext("2d");
@@ -264,8 +274,8 @@ function animate(short) {
   // De golf start net boven de knoppen op het startscherm, anders onderaan.
   const list = $("list");
   const device = document.querySelector && document.querySelector("#list.remote .rc");
-  const base = device ? device.getBoundingClientRect().top - 4
-    : list.className === "home" ? list.getBoundingClientRect().top - 6 : h - 20;
+  const base = device ? box(device).top - 4
+    : list.className === "home" ? box(list).top - 6 : h - 20;
   g.beginPath(); g.rect(0, 0, w, base); g.clip();
   const WAVES = short ? 3 : 5, GAP = short ? 130 : 190, LIFE = short ? 1100 : 1800, DOTS = short ? 20 : 46;
   const dots = Array.from({length: DOTS}, () => ({x: Math.random(), delay: Math.random() * 900,
@@ -415,6 +425,25 @@ function remote(s, all, online) {
   return parts;
 }
 
+// Safari kan de stand niet vergrendelen, dus draaien we een liggende pagina zelf terug.
+let turn = 0;                                  // 0 = rechtop, -1 of 1 = teruggedraaid
+function orient() {
+  if (typeof matchMedia !== "function") return;
+  const flat = matchMedia("(orientation: landscape) and (pointer: coarse) and (max-height: 520px)").matches;
+  const angle = typeof window.orientation === "number" ? window.orientation : (screen.orientation || {}).angle;
+  turn = !flat ? 0 : angle === 90 ? -1 : 1;
+  document.documentElement.className = turn < 0 ? "ccw" : turn > 0 ? "cw" : "";
+}
+// Breedte, hoogte en posities zoals de (teruggedraaide) pagina ze ziet.
+const viewWidth = () => turn ? innerHeight : innerWidth;
+const viewHeight = () => turn ? innerWidth : innerHeight;
+function box(e) {
+  const r = e.getBoundingClientRect();
+  return !turn ? r : turn < 0 ? {top: r.left, bottom: r.right} : {top: innerWidth - r.right, bottom: innerWidth - r.left};
+}
+const point = t => !turn ? [t.clientX, t.clientY]
+  : turn < 0 ? [innerHeight - t.clientY, t.clientX] : [t.clientY, innerWidth - t.clientX];
+
 // Titel en pijltje terug; op een afstandsbediening mag niets scrollen.
 function header() {
   const links = draft === true, sub = !!openGroup || links;
@@ -428,7 +457,7 @@ function fit() {
   if (!body) return;
   body.style.transform = "";
   // Verkleinen als de bediening niet tussen de status en de onderrand past.
-  const room = $("list").getBoundingClientRect().bottom - $("state").getBoundingClientRect().bottom - 10;
+  const room = box($("list")).bottom - box($("state")).bottom - 10;
   const k = Math.min(1, room / body.offsetHeight);
   if (k < 1) {
     body.style.transformOrigin = "bottom center";
@@ -617,17 +646,20 @@ for (const group of ["Projector", "Airco"]) $("act" + group).onclick = () => {
 let swipe = null;
 addEventListener("touchstart", e => {
   const t = e.touches && e.touches[0];
-  swipe = t && t.clientX < 45 ? [t.clientX, t.clientY] : null;
+  swipe = t && point(t)[0] < 45 ? point(t) : null;
 }, {passive: true});
 addEventListener("touchend", e => {
   const t = e.changedTouches && e.changedTouches[0];
-  if (swipe && t && t.clientX - swipe[0] > 70 && Math.abs(t.clientY - swipe[1]) < 60 && (openGroup || draft)) goBack();
+  if (swipe && t && point(t)[0] - swipe[0] > 70 && Math.abs(point(t)[1] - swipe[1]) < 60 && (openGroup || draft)) goBack();
   swipe = null;
 }, {passive: true});
 addEventListener("touchmove", e => {
   if (openGroup && !actions && $("menu").hidden && document.querySelector(".rc")) e.preventDefault();
 }, {passive: false});
-addEventListener("resize", () => fit());
+const turned = () => { orient(); fit(); };
+addEventListener("resize", turned);
+addEventListener("orientationchange", () => setTimeout(turned, 250));
+orient();
 $("burger").onclick = () => $("menu").hidden = !$("menu").hidden;
 $("signin").onclick = () => { $("menu").hidden = true; $("email").focus(); };
 addEventListener("hashchange", () => { if (location.hash.includes("k=")) { pending = location.hash.slice(1); refresh(); } });
