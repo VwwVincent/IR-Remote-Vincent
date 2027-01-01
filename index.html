@@ -232,7 +232,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "7.7";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "7.9";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -1061,9 +1061,14 @@ function running(s) {
     starting = null;
     // Bij het opstarten: stap 1 is de projector zelf, vanaf stap 2 wordt de app gestart.
     const p = find(job.pattern), name = !booting(p) ? p.name || job.group : job.step ? "App opstarten" : "Projector booten";
-    // Een percentage alleen tijdens stap 1: het loopt tot 100% wanneer de wachttijd na die stap om is.
-    const first = job.step === 0 && p.waits && p.waits[0];
-    const title = first ? `${name} ${Math.min(100, Math.floor(100 * (Date.now() - s.seen + job.elapsed) / (1000 * p.waits[0])))}%` : name;
+    // Opstarten telt twee keer tot 100%: tijdens de wachttijd na stap 1, en dan over alle volgende stappen samen.
+    let title = name;
+    if (booting(p) && p.waits) {
+      const sum = list => list.reduce((a, b) => a + b, 0), boot = p.waits[0] || 0;
+      const passed = (Date.now() - s.seen + job.elapsed) / 1000;
+      const done = job.step ? (passed - boot) / sum(p.waits.slice(1)) : passed / boot;
+      if (isFinite(done)) title = `${name} ${Math.floor(100 * Math.min(1, Math.max(0, done)))}%`;
+    }
     if (!p.waits || !job.duration) return title;
     // Na stap n wacht de app de som van de eerste n wachttijden af.
     const due = p.waits.slice(0, job.step + 1).reduce((a, b) => a + b, 0);
@@ -1111,10 +1116,9 @@ function draw() {
     const screen = element("div", "", "lcd home");
     screen.id = "homeLcd";
     $("list").replaceChildren(lamp(), screen, ...groups.map(g => {
-      const job = jobOf(s, g);
+      // De voortgang staat in het schermpje; de knop zelf houdt gewoon haar naam.
       const b = element("button", "", "soft");
-      const label = job ? `${g}  ·  stap ${job.step + 1} van ${job.total}` : ["Projector", "Airco", "TV"].includes(g) ? g : g + "  ›";
-      if (job) b.append(fill(job));
+      const label = ["Projector", "Airco", "TV"].includes(g) ? g : g + "  ›";
       b.append(element("span", label));
       b.onclick = open_(g);
       const line = element("div", "", "row group");
