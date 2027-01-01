@@ -132,6 +132,8 @@
   .rc.projector .small svg{width:19px;height:19px;margin-bottom:1px}
   .rc.projector .dpad{width:220px;height:220px;margin:0 auto 4px}
   .rc.projector .dpad button.ok{border-radius:50%}
+  .rc .tvkeys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 7px;margin-top:14px}
+  .rc .tvkeys button{width:100%;margin:0;padding:11px 0;font-size:11px;border-radius:12px;overflow:hidden}
   /* airco: compact genoeg om zonder scrollen te passen */
   .rc.airco{padding:12px 14px 20px;border-radius:40px}
   .rc.airco .emitter{margin-bottom:10px}
@@ -216,7 +218,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "6.2";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "6.3";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -401,9 +403,12 @@ function power(s, group, all, online) {
     const pattern = all.find(p => groupOf(p) === group && word.test(p.name));
     if (!pattern) return null;
     action = () => send({action: "play", pattern: pattern.id, step: -1});
+  } else if (group === "TV") {
+    on = false;                                  // de tv meldt niet of hij aan staat
+    action = () => send({action: "key", group: "TV", key: "power"});
   } else return null;
   const b = element("button", "⏻", on ? "power on" : "power");
-  b.setAttribute("aria-label", group + (on ? " uitzetten" : " aanzetten"));
+  b.setAttribute("aria-label", group + (group === "TV" ? " aan of uit" : on ? " uitzetten" : " aanzetten"));
   b.disabled = !online || blocked(s, group);
   b.onclick = action;
   if (group === "Projector") {
@@ -710,10 +715,12 @@ if (typeof MutationObserver === "function")
 // Afstandsbediening van de projector: pijltjes, OK en back.
 let actions = false, powerAt = 0, lastKey = "Klaar";
 const KEYNAMES = {up: "Omhoog", down: "Omlaag", left: "Links", right: "Rechts", ok: "OK",
-  back: "Back", home: "Home", power: "Aan / uit"};
+  back: "Back", home: "Home", power: "Aan / uit", volup: "Volume +", voldown: "Volume -", chup: "Zender +",
+  chdown: "Zender -", mute: "Geluid uit", source: "Bron", ambilight: "Ambilight", netflix: "Netflix"};
 
 function remotePad(s, online) {
-  const known = ((s.keys || {}).Projector) || [];
+  const group = openGroup === "TV" ? "TV" : "Projector", tv = group === "TV";
+  const known = ((s.keys || {})[group]) || [];
   const key = (name, label, cls, place) => {
     const b = element("button", label, [cls, known.includes(name) ? "" : "empty"].filter(Boolean).join(" "));
     if (place) b.style.gridArea = place;
@@ -722,24 +729,24 @@ function remotePad(s, online) {
     b.onclick = () => {
       if (known.includes(name)) {
         // Enkel de toets zelf; het startscherm onthoudt wel dat de projector nu omgeschakeld is.
-        if (name === "power" && Date.now() - powerAt > 15000) {
+        if (!tv && name === "power" && Date.now() - powerAt > 15000) {
           powerAt = Date.now(); localStorage.projectorOn = projectorOn(s) ? "0" : "1"; drawn = "";
         }
         lastKey = KEYNAMES[name];
         const screen = $("lcdKey"), state = $("lcdState");
         if (screen) screen.innerHTML = matrix(lastKey);
-        if (state) state.innerHTML = matrix(localStorage.projectorOn === "1" ? "Aan" : "Uit");
+        if (state && !tv) state.innerHTML = matrix(localStorage.projectorOn === "1" ? "Aan" : "Uit");
         flash();
-        send({action: "key", group: "Projector", key: name});
+        send({action: "key", group, key: name});
       }
       else notice("Deze knop is nog niet geprogrammeerd.");
     };
     return b;
   };
   const lcd = element("div", "", "lcd"), info = element("div", "", "info"), screen = glyphs(matrix(lastKey), "big");
-  const state = glyphs(matrix(projectorOn(s) ? "Aan" : "Uit"));
+  const state = glyphs(matrix(tv ? "Philips" : projectorOn(s) ? "Aan" : "Uit"));
   screen.id = "lcdKey"; state.id = "lcdState";
-  info.append(glyphs(matrix("Projector")), state);
+  info.append(glyphs(matrix(group)), state);
   const line = element("div", "", "strip");
   line.id = "strip";
   lcd.append(line, element("small", "Laatste toets"), screen, info);
@@ -754,7 +761,10 @@ function remotePad(s, online) {
   zone.append(pad, key("power", "⏻", "round red power"),    // alleen aan/uit, zonder de opstarthandeling
     icon("back", "M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6", "BACK"),
     icon("home", "M3 11.5 12 4l9 7.5M6 10v10h12V10", "HOME"));
-  const body = shell(lcd, zone);
+  const extra = element("div", "", "tvkeys");
+  if (tv) extra.append(key("volup", "VOL +"), key("mute", "MUTE"), key("source", "BRON"), key("chup", "CH +"),
+    key("voldown", "VOL −"), key("ambilight", "AMBI"), key("netflix", "NETFLIX"), key("chdown", "CH −"));
+  const body = tv ? shell(lcd, zone, extra) : shell(lcd, zone);
   body.className = "rc projector";
   return body;
 }
@@ -1068,8 +1078,9 @@ function draw() {
   drawn = key;
   const open = [...document.querySelectorAll("details")].map(d => d.open);
   const all = (s && s.patterns) || [];
-  const rank = g => ({Projector: 0, Airco: 1, Overige: 3})[g] ?? 2;
-  const groups = [...new Set([...all.map(groupOf), ...(s && s.airco ? ["Airco"] : [])])]
+  const rank = g => ({Projector: 0, Airco: 1, TV: 2, Overige: 4})[g] ?? 3;
+  const groups = [...new Set([...all.map(groupOf), ...(s && s.airco ? ["Airco"] : []),
+    ...(s && s.keys && s.keys.TV ? ["TV"] : [])])]
     .sort((a, b) => rank(a) - rank(b));
   if (!groups.includes(openGroup)) openGroup = null;
   const open_ = g => () => turnWheel(1, () => { openGroup = g; actions = false; notice(""); draw(); });
@@ -1080,7 +1091,7 @@ function draw() {
     $("list").replaceChildren(screen, ...groups.map(g => {
       const job = jobOf(s, g);
       const b = element("button", "", "soft");
-      const label = job ? `${g}  ·  stap ${job.step + 1} van ${job.total}` : g === "Projector" || g === "Airco" ? g : g + "  ›";
+      const label = job ? `${g}  ·  stap ${job.step + 1} van ${job.total}` : ["Projector", "Airco", "TV"].includes(g) ? g : g + "  ›";
       if (job) b.append(fill(job));
       b.append(element("span", label));
       b.onclick = open_(g);
@@ -1094,7 +1105,7 @@ function draw() {
     addTicks();
     return;
   }
-  const hasRemote = openGroup === "Projector" || (openGroup === "Airco" && s.airco);
+  const hasRemote = openGroup === "Projector" || openGroup === "TV" || (openGroup === "Airco" && s.airco);
   if (hasRemote && !actions) {
     $("list").className = "remote";          // onderaan, binnen bereik van de duimen
     $("list").replaceChildren(...remote(s, all, online));
