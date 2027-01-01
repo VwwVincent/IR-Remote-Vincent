@@ -202,6 +202,45 @@
   html.cw body{transform:rotate(90deg) translateY(-100%)}
   html.cw main,html.ccw main{min-height:0}
   html.cw #list.home,html.cw #list.remote,html.ccw #list.home,html.ccw #list.remote{bottom:16px}
+  /* Weergave "energie besparen": alles zwart, enkel fijne lijntjes, geen verloop of gloed. */
+  html.eco,html.eco body{background:#000;color:#aeb6c8}
+  html.eco :where(.card,button,input,select,.lcd,.emitter,.bar),html.eco #list.home,html.eco .rc{
+    background:#000!important;color:#aeb6c8;box-shadow:inset 0 0 0 1px #3c4252!important;text-shadow:none;filter:none!important}
+  html.eco .dpad{background:none!important;box-shadow:none!important}
+  html.eco .dpad button{box-shadow:none!important}
+  html.eco .dpad::before{background:none!important;box-shadow:inset 0 0 0 1px #3c4252!important}
+  html.eco .dpad button.ok,html.eco button.blue,html.eco #list.home .group button.power.on{
+    color:#3aa892!important;box-shadow:inset 0 0 0 1px #2b7a6a!important}
+  html.eco button.red,html.eco button.stop{color:#d0565c!important;box-shadow:inset 0 0 0 1px #8a3a40!important}
+  html.eco button.waiting{color:#d9962f!important;box-shadow:inset 0 0 0 1px #d9962f!important}
+  html.eco .lcd{color:#3aa892}
+  html.eco .lcd svg{filter:none}
+  html.eco .emitter.on i{box-shadow:none}
+  html.eco #list.home::after,html.eco .rc::after{color:#4a5060;text-shadow:none}
+  html.eco #menu{box-shadow:inset 0 0 0 1px #3c4252,0 0 0 100vmax #000d!important}
+  /* Weergave "hoog contrast": zwart, wit en felle kleuren, dikke randen. */
+  html.contrast,html.contrast body{background:#000;color:#fff}
+  html.contrast :where(.card,button,input,select,.lcd,.emitter,.bar),html.contrast #list.home,html.contrast .rc{
+    background:#000!important;color:#fff;box-shadow:inset 0 0 0 2px #fff!important;text-shadow:none;filter:none!important}
+  html.contrast button{font-weight:700}
+  html.contrast .dpad{background:none!important;box-shadow:none!important}
+  html.contrast .dpad button{box-shadow:none!important}
+  html.contrast .dpad::before{background:#000!important;box-shadow:inset 0 0 0 2px #fff!important}
+  html.contrast .dpad button.ok,html.contrast button.blue,html.contrast #list.home .group button.power.on{
+    background:#00e5c0!important;color:#000!important}
+  html.contrast button.red,html.contrast button.stop{background:#ff3b30!important;color:#000!important}
+  html.contrast button.waiting{background:#ffd400!important;color:#000!important}
+  html.contrast .lcd{color:#ffe600}
+  html.contrast .lcd small{opacity:1}
+  html.contrast .lcd svg{filter:none}
+  html.contrast .lcd .status.off{color:#ff5c52}
+  html.contrast .muted,html.contrast .rc .label,html.contrast .rc.tv .rocker span,
+  html.contrast #list.home::after,html.contrast .rc::after{color:#fff;text-shadow:none}
+  html.contrast #menu{box-shadow:inset 0 0 0 2px #fff,0 0 0 100vmax #000d!important}
+  html:is(.eco,.contrast) #back,html:is(.eco,.contrast) button input.tick{box-shadow:none!important;background:none!important}
+  #lookList{margin:0 18px}
+  html.contrast .rc button.empty{color:#c8c8c8!important;outline:2px dashed #c8c8c8}
+  html.eco .rc button.empty{box-shadow:none!important}
   [hidden]{display:none}
 </style>
 </head>
@@ -215,6 +254,12 @@
     <button id="links" class="soft" hidden>Siri-links</button>
     <button id="blasters" class="soft" hidden>Herkende zenders</button>
     <div id="blasterList" class="muted" style="text-align:center;white-space:pre-line;margin-top:8px" hidden></div>
+    <button id="looks" class="soft">Weergave</button>
+    <div id="lookList" hidden>
+      <button class="soft" data-look="">Standaard</button>
+      <button class="soft" data-look="eco">Energie besparen</button>
+      <button class="soft" data-look="contrast">Hoog contrast</button>
+    </div>
     <button id="check" class="soft">Controleer op updates</button>
     <button id="signin" class="soft" hidden>Aanmelden</button>
     <button id="logout" class="soft" hidden>Afmelden</button>
@@ -232,7 +277,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "8.2";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "8.3";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -333,7 +378,7 @@ async function send(command) {
 let fxRun = 0;
 function animate(short) {
   const canvas = $("fx");
-  if (!canvas.getContext) return;
+  if (!canvas.getContext || (document.documentElement && document.documentElement.classList.contains("eco"))) return;
   const run = ++fxRun, w = viewWidth(), h = viewHeight(), dpr = devicePixelRatio || 1;
   canvas.width = w * dpr; canvas.height = h * dpr;
   canvas.hidden = false;
@@ -1031,6 +1076,19 @@ document.addEventListener("click", e => {
 // Safari negeert user-scalable, dus knijpen om te zoomen wordt hier tegengehouden.
 ["gesturestart", "gesturechange"].forEach(type => document.addEventListener(type, e => e.preventDefault()));
 document.addEventListener("touchmove", e => { if (e.touches.length > 1) e.preventDefault(); }, {passive: false});
+// Weergave: wordt per toestel onthouden.
+const LOOKS = ["eco", "contrast"];
+function setLook(name) {
+  LOOKS.forEach(l => document.documentElement?.classList.toggle(l, l === name));
+  document.querySelectorAll("[data-look]").forEach(b =>
+    b.textContent = b.textContent.replace("✓ ", "").replace(/^/, b.dataset.look === name ? "✓ " : ""));
+  try { localStorage.setItem("look", name); } catch (e) {}
+}
+$("looks").onclick = () => $("lookList").hidden = !$("lookList").hidden;
+document.querySelectorAll("[data-look]").forEach(b => b.onclick = () => {
+  setLook(b.dataset.look); $("menu").hidden = true; $("lookList").hidden = true;
+});
+setLook((() => { try { return localStorage.getItem("look") || ""; } catch (e) { return ""; } })());
 $("signin").onclick = () => { $("menu").hidden = true; $("email").focus(); };
 addEventListener("hashchange", () => { if (location.hash.includes("k=")) { pending = location.hash.slice(1); refresh(); } });
 
