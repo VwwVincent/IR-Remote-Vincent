@@ -193,7 +193,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "4.3";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "4.4";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -503,7 +503,9 @@ function logo() {
       // Onder de naam een lijn die aan de uiteinden uitdooft.
       if (row === LINES - 2) light = Math.max(light, .7 * Math.sin(Math.PI * (col + .5) / width) ** 2);
       const level = Math.round(light * 20) / 20;
-      (levels[level] = levels[level] || []).push(`<rect x="${col}" y="${row}" width=".86" height=".86"/>`);
+      // Puntjes van de letters zelf onthouden hun plek op de schuine lijn, voor de glans.
+      const glint = filled[row][col] > .45 ? ` data-s="${Math.round(col + row * .6)}"` : "";
+      (levels[level] = levels[level] || []).push(`<rect x="${col}" y="${row}" width=".86" height=".86"${glint}/>`);
     }
   const groups = Object.entries(levels).map(([level, dots]) => `<g fill-opacity="${level}">${dots.join("")}</g>`);
   logoSvg = `<svg viewBox="0 0 ${width} ${LINES}" role="img" aria-label="Viva Labs">${groups.join("")}</svg>`;
@@ -512,6 +514,15 @@ function logo() {
 const INTRO_HOLD = 1500, INTRO_STEPS = [1, .88, .76, .65, .54, .44, .35, .26, .18, .11, .05], INTRO_STEP = 120;
 let intro = 0;                 // 0 = nog tonen, -1 = voorbij
 let introTimers = [];
+// Een schuine reflectie die van links naar rechts over de letters schuift: wit in het midden, zachter aan de randen.
+const GLINT_START = 300, GLINT_FRAME = 32, GLINT_JUMP = 5, GLINT_FROM = 4, GLINT_TO = 166;
+function glint(dots, at) {
+  dots.forEach(dot => {
+    const d = Math.abs(dot.dataset.s - at);
+    dot.style.fill = d <= 2 ? "#f2fffc" : d <= 5 ? "#b4fbec" : d <= 8 ? "#86f0dc" : "";
+    dot.style.fillOpacity = d <= 2 ? 1 : d <= 5 ? .97 : d <= 8 ? .9 : "";
+  });
+}
 function endIntro(screen) {
   intro = -1;
   introTimers.forEach(clearTimeout);
@@ -527,8 +538,11 @@ function frameIntro(screen) {
   const big = glyphs(logo(), "intro");
   screen.append(big);
   screen.classList.add("starting");
+  const dots = [...big.querySelectorAll("rect[data-s]")];
   introTimers = INTRO_STEPS.slice(1).map((level, n) =>
     setTimeout(() => big.style.opacity = level, INTRO_HOLD + n * INTRO_STEP));
+  for (let at = GLINT_FROM, n = 0; at <= GLINT_TO; at += GLINT_JUMP, n++)
+    introTimers.push(setTimeout(() => glint(dots, at), GLINT_START + n * GLINT_FRAME));
   introTimers.push(setTimeout(() => endIntro(screen), INTRO_HOLD + (INTRO_STEPS.length - 1) * INTRO_STEP));
 }
 function frameRow(row, svg) {
