@@ -111,20 +111,20 @@
   .rc .small{font-size:11px;letter-spacing:.5px}
   /* projector: even vol als de airco, met schermpje */
   .rc.projector{padding:12px 14px 18px;border-radius:40px}
-  .rc.projector .emitter{margin-bottom:10px}
-  .rc.projector .lcd{padding:6px 14px 10px}
-  .rc.projector .lcd strong{font-size:34px;line-height:46px}
-  .rc.projector .keys{margin:16px 12px 0}
-  .rc.projector .round{width:58px;height:58px}
+  .rc.projector .emitter{margin:0}
+  .rc.projector .top{position:relative;height:50px;display:flex;justify-content:center;align-items:flex-start;margin-bottom:12px}
+  .rc.projector .top button{position:absolute;left:0;top:0;width:48px;height:48px;font-size:20px}
+  .rc.projector .zone{position:relative;margin-top:14px}
+  .rc.projector .zone>.round{position:absolute;bottom:0;width:54px;height:54px}
+  .rc.projector .zone>.round:first-of-type{left:0}
+  .rc.projector .zone>.round:last-of-type{right:0}
   .rc.projector .small{font-size:9px}
   .rc.projector .small svg{width:19px;height:19px;margin-bottom:1px}
-  .rc.projector .dpad{width:236px;height:236px;margin:16px auto 4px}
+  .rc.projector .dpad{width:220px;height:220px;margin:0 auto 4px}
   .rc.projector .dpad button.ok{border-radius:50%}
   /* airco: compact genoeg om zonder scrollen te passen */
   .rc.airco{padding:12px 14px 20px;border-radius:40px}
   .rc.airco .emitter{margin-bottom:10px}
-  .rc.airco .lcd{padding:6px 14px 10px}
-  .rc.airco .lcd strong{font-size:46px}
   .rc.airco .temp{margin-top:14px}
   .rc.airco .round{width:52px;height:52px}
   .rc.airco .label{margin:12px 0 6px}
@@ -132,11 +132,15 @@
   .rc.airco .chips button{padding:12px 0;font-size:10.5px;letter-spacing:-.3px;border-radius:12px;overflow:hidden}
   .rc .pair{display:flex;gap:10px;margin-top:16px}
   .rc .pair button{margin:0;padding:14px 6px}
-  .lcd{border-radius:18px;padding:12px 16px;text-align:center;color:#0d2a2c;
-    background:linear-gradient(#b8f1e4,#7fd3c6);box-shadow:inset 0 4px 12px #0007,0 0 22px #6fe6d044,0 0 0 5px #12141b}
-  .lcd small{display:block;font-size:12px;opacity:.7}
-  .lcd strong{display:block;font-size:62px;line-height:1.1;font-variant-numeric:tabular-nums}
-  .lcd div{display:flex;justify-content:space-between;font-size:14px;font-weight:600}
+  .lcd{border-radius:16px;padding:8px 14px 10px;text-align:center;color:#6fe6d0;
+    background:linear-gradient(#171d1f,#222a2c);box-shadow:inset 0 4px 12px #000c,0 0 0 5px #12141b,0 0 0 6px #ffffff14}
+  .lcd small{display:block;font:11px ui-monospace,Menlo,monospace;letter-spacing:1px;text-transform:uppercase;opacity:.55}
+  .lcd .big{display:flex;justify-content:center;align-items:center;height:48px}
+  .lcd div.info{display:flex;justify-content:space-between}
+  .lcd svg{display:block;margin:0;width:auto;max-width:100%;height:11px;fill:currentColor;stroke:none;
+    filter:drop-shadow(0 0 3px #6fe6d088)}
+  .lcd .big svg{height:30px}
+  .lcd .big svg.digits{height:44px}
   .rc .label{margin:14px 0 8px;text-align:center;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#8992ad}
   .rc .temp{display:flex;justify-content:center;gap:34px;margin-top:20px}
   @keyframes pulse{to{opacity:.45}}
@@ -178,7 +182,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "3.4";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "3.5";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -199,10 +203,9 @@ function aircoCard(s, online) {
     chips.append(...names.map((n, i) => button(n, pick[field] === i ? "blue" : "", () => pick[field] = i)));
     return [element("div", title, "label"), chips];
   };
-  const lcd = element("div", "", "lcd"), info = element("div");
-  info.append(element("span", ["🔁", "❄️", "💧", "🌀", "☀️"][pick.mode] + " " + MODES[pick.mode]),
-    element("span", "Ventilator " + FANS[pick.fan].toLowerCase()));
-  lcd.append(element("small", "Laatst verzonden: " + describe(s.airco)), element("strong", pick.temp + "°"), info);
+  const lcd = element("div", "", "lcd"), info = element("div", "", "info");
+  info.append(glyphs(matrix(MODES[pick.mode])), glyphs(matrix("Vent " + FANS[pick.fan])));
+  lcd.append(element("small", "Laatst: " + describe(s.airco).replace("ventilator", "vent.")), glyphs(degrees(pick.temp), "big"), info);
   const temp = element("div", "", "temp");
   temp.append(button("−", "round", () => pick.temp = Math.max(16, pick.temp - 1)),
     button("+", "round", () => pick.temp = Math.min(30, pick.temp + 1)));
@@ -386,9 +389,42 @@ function power(s, group, all, online) {
   return b;
 }
 
+// Schermletters: een puntmatrix van 5 bij 7 (per kolom een byte) en cijfers uit zeven segmenten.
+const FONT = ("A7E1111117E B7F49494936 C3E41414122 D7F4141221C E7F49494941 F7F09090901 G3E4149497A H7F0808087F " +
+  "I00417F4100 J2040413F01 K7F08142241 L7F40404040 M7F020C027F N7F0408107F O3E4141413E P7F09090906 Q3E4151215E " +
+  "R7F09192946 S4649494931 T01017F0101 U3F4040403F V1F2040201F W3F4038403F X6314081463 Y0708700807 Z6151494543 " +
+  "/2010080402").split(" ").reduce((f, g) => (f[g[0]] = g.slice(1), f), {});
+function matrix(text) {
+  let dots = "";
+  [...text.toUpperCase()].forEach((c, n) => {
+    for (let x = 0; x < 5; x++) {
+      const column = parseInt((FONT[c] || "0000000000").substr(x * 2, 2), 16);
+      for (let y = 0; y < 7; y++)
+        if (column >> y & 1) dots += `<rect x="${n * 6 + x}" y="${y}" width=".86" height=".86"/>`;
+    }
+  });
+  return `<svg viewBox="0 0 ${text.length * 6 - 1} 7" role="img" aria-label="${text}">${dots}</svg>`;
+}
+const SEGMENTS = ["M2 0H10L8.5 2H3.5Z", "M11 1V8.5L10 9.5L9 8V3Z", "M11 10.500V19L9 17V12L10 10.500Z",
+  "M2 20H10L8.500 18H3.500Z", "M1 19V10.500L2 10.500L3 12V17Z", "M1 8.500V1L3 3V8L2 9.500Z", "M2.500 10L3.500 9H8.500L9.500 10L8.500 11H3.500Z"];
+const DIGITS = ["abcdef", "bc", "abdeg", "abcdg", "bcfg", "acdfg", "acdefg", "abc", "abcdefg", "abcdfg"];
+function degrees(value) {
+  const digits = [...String(value)].map((d, n) => `<g transform="translate(${n * 14})">` +
+    SEGMENTS.map((path, i) => `<path d="${path}" opacity="${DIGITS[d].includes("abcdefg"[i]) ? 1 : .08}"/>`).join("") + "</g>").join("");
+  const width = String(value).length * 14;
+  return `<svg class="digits" viewBox="0 0 ${width + 6} 20" role="img" aria-label="${value} graden">${digits}` +
+    `<path fill-rule="evenodd" d="M${width + 2.5} 0a2.5 2.5 0 1 1-.01 0zm0 1.2a1.3 1.3 0 1 0 .01 0z"/></svg>`;
+}
+// Een blokje op het scherm met zelfgetekende tekens.
+function glyphs(svg, cls) {
+  const e = element("div", "", cls);
+  e.innerHTML = svg;
+  return e;
+}
+
 // Afstandsbediening van de projector: pijltjes, OK en back.
 let actions = false, powerAt = 0, lastKey = "Klaar";
-const KEYNAMES = {up: "▲ Omhoog", down: "▼ Omlaag", left: "◀ Links", right: "▶ Rechts", ok: "OK",
+const KEYNAMES = {up: "Omhoog", down: "Omlaag", left: "Links", right: "Rechts", ok: "OK",
   back: "Back", home: "Home", power: "Aan / uit"};
 
 function remotePad(s, online) {
@@ -406,8 +442,8 @@ function remotePad(s, online) {
         }
         lastKey = KEYNAMES[name];
         const screen = $("lcdKey"), state = $("lcdState");
-        if (screen) screen.textContent = lastKey;
-        if (state) state.textContent = localStorage.projectorOn === "1" ? "Aan" : "Uit";
+        if (screen) screen.innerHTML = matrix(lastKey);
+        if (state) state.innerHTML = matrix(localStorage.projectorOn === "1" ? "Aan" : "Uit");
         flash();
         send({action: "key", group: "Projector", key: name});
       }
@@ -415,12 +451,12 @@ function remotePad(s, online) {
     };
     return b;
   };
-  const lcd = element("div", "", "lcd"), info = element("div"), screen = element("strong", lastKey);
-  const state = element("span", projectorOn(s) ? "Aan" : "Uit");
+  const lcd = element("div", "", "lcd"), info = element("div", "", "info"), screen = glyphs(matrix(lastKey), "big");
+  const state = glyphs(matrix(projectorOn(s) ? "Aan" : "Uit"));
   screen.id = "lcdKey"; state.id = "lcdState";
-  info.append(element("span", "📽️ Projector"), state);
-  lcd.append(element("small", "Laatst verzonden toets"), screen, info);
-  const pad = element("div", "", "dpad"), row = element("div", "", "keys");
+  info.append(glyphs(matrix("Projector")), state);
+  lcd.append(element("small", "Laatste toets"), screen, info);
+  const pad = element("div", "", "dpad"), zone = element("div", "", "zone"), top = element("div", "", "top");
   pad.append(key("up", "▲", "", "1 / 2"), key("left", "◀", "", "2 / 1"), key("ok", "OK", "ok", "2 / 2"),
     key("right", "▶", "", "2 / 3"), key("down", "▼", "", "3 / 2"));
   const icon = (name, path, text) => {
@@ -428,10 +464,12 @@ function remotePad(s, online) {
     b.innerHTML = `<svg viewBox="0 0 24 24"><path d="${path}"/></svg>${text}`;
     return b;
   };
-  row.append(icon("back", "M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6", "BACK"),
-    key("power", "⏻", "round red"),        // alleen aan/uit, zonder de opstarthandeling
+  zone.append(pad, icon("back", "M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6", "BACK"),
     icon("home", "M3 11.5 12 4l9 7.5M6 10v10h12V10", "HOME"));
-  const body = shell(lcd, row, pad);
+  const body = shell(lcd, zone);
+  // De aan/uit-toets staat linksboven, op dezelfde hoogte als het infraroodvenster.
+  top.append(key("power", "⏻", "round red"), body.firstChild);    // alleen aan/uit, zonder de opstarthandeling
+  body.prepend(top);
   body.className = "rc projector";
   return body;
 }
