@@ -142,8 +142,10 @@
   .rc.tv .rocker button{width:76px;height:42px;margin:0;padding:0;font-size:22px;border-radius:20px 20px 6px 6px}
   .rc.tv .rocker button:last-child{border-radius:6px 6px 20px 20px}
   .rc.tv .rocker span{font-size:10px;letter-spacing:1px;color:#9aa2b8;padding:3px 0}
-  .rc.tv .dpad{width:200px;height:200px;margin:14px auto 12px;background:none;box-shadow:none;position:relative;isolation:isolate}
-  .rc.tv .dpad::before{content:"";position:absolute;inset:15%;z-index:-1;transform:rotate(45deg);border-radius:24px;
+  .rc.tv .dpad{width:200px;height:200px}
+  /* stuurkruis als ruit: een afgerond vierkant op zijn punt */
+  .rc.projector .dpad{background:none;box-shadow:none;position:relative;isolation:isolate}
+  .rc.projector .dpad::before{content:"";position:absolute;inset:15%;z-index:-1;transform:rotate(45deg);border-radius:24px;
     background:linear-gradient(135deg,#454c61,#1f2330 75%);box-shadow:inset 0 1px 0 #ffffff35,0 0 0 4px #151821,6px 6px 16px #000a}
   /* airco: compact genoeg om zonder scrollen te passen */
   .rc.airco{padding:12px 14px 20px;border-radius:40px}
@@ -229,7 +231,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "6.4";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "6.5";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -724,7 +726,8 @@ if (typeof MutationObserver === "function")
   new MutationObserver(paintHome).observe($("state"), {childList: true, characterData: true, subtree: true});
 
 // Afstandsbediening van de projector: pijltjes, OK en back.
-let actions = false, powerAt = 0, lastKey = "Klaar";
+let actions = false, powerAt = 0;
+const lastKey = {};
 const KEYNAMES = {up: "Omhoog", down: "Omlaag", left: "Links", right: "Rechts", ok: "OK",
   back: "Back", home: "Home", power: "Aan / uit", volup: "Volume +", voldown: "Volume -", chup: "Zender +",
   chdown: "Zender -", mute: "Geluid uit", source: "Bron", ambilight: "Ambilight", netflix: "Netflix",
@@ -744,9 +747,9 @@ function remotePad(s, online) {
         if (!tv && name === "power" && Date.now() - powerAt > 15000) {
           powerAt = Date.now(); localStorage.projectorOn = projectorOn(s) ? "0" : "1"; drawn = "";
         }
-        lastKey = KEYNAMES[name];
+        lastKey[group] = KEYNAMES[name];
         const screen = $("lcdKey"), state = $("lcdState");
-        if (screen) screen.innerHTML = matrix(lastKey);
+        if (screen) screen.innerHTML = matrix(lastKey[group]);
         if (state && !tv) state.innerHTML = matrix(localStorage.projectorOn === "1" ? "Aan" : "Uit");
         flash();
         send({action: "key", group, key: name});
@@ -755,7 +758,7 @@ function remotePad(s, online) {
     };
     return b;
   };
-  const lcd = element("div", "", "lcd"), info = element("div", "", "info"), screen = glyphs(matrix(lastKey), "big");
+  const lcd = element("div", "", "lcd"), info = element("div", "", "info"), screen = glyphs(matrix(lastKey[group] || "Klaar"), "big");
   const state = glyphs(matrix(tv ? "Philips" : projectorOn(s) ? "Aan" : "Uit"));
   screen.id = "lcdKey"; state.id = "lcdState";
   info.append(glyphs(matrix(group)), state);
@@ -773,7 +776,7 @@ function remotePad(s, online) {
   zone.append(pad, key("power", "⏻", "round red power"),    // alleen aan/uit, zonder de opstarthandeling
     icon("back", "M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6", "BACK"),
     icon("home", "M3 11.5 12 4l9 7.5M6 10v10h12V10", "HOME"));
-  const body = tv ? shell(lcd, ...tvKeys(key, pad)) : shell(lcd, zone);
+  const body = tv ? shell(lcd, zone, ...tvKeys(key)) : shell(lcd, zone);
   body.className = tv ? "rc projector tv" : "rc projector";
   return body;
 }
@@ -786,7 +789,7 @@ const TVICONS = {
   guide: "M4 6h2M9 6h11M4 12h2M9 12h11M4 18h2M9 18h11",
   rewind: "M11 6 4 12l7 6zM20 6l-7 6 7 6z", play: "M8 5l11 7-11 7z",
   ffwd: "M4 6l7 6-7 6zM13 6l7 6-7 6z", pause: "M9 5v14M15 5v14"};
-function tvKeys(key, pad) {
+function tvKeys(key) {
   const icon = (name, text) => {
     const b = key(name, "", "small");
     b.innerHTML = `<svg viewBox="0 0 24 24"><path d="${TVICONS[name]}"/></svg>${text || ""}`;
@@ -799,9 +802,7 @@ function tvKeys(key, pad) {
   };
   const rocker = (up, down, text) => row("rocker", key(up, "+", ""), element("span", text), key(down, "\u2212", ""));
   return [
-    row("tvrow", icon("menu", "MENU"), key("power", "⏻", "round red"), icon("source", "BRON")),
-    pad,
-    row("tvrow", icon("back"), icon("home"), icon("guide", "GIDS")),
+    row("tvrow", icon("menu", "MENU"), icon("source", "BRON"), icon("guide", "GIDS")),
     row("tvrow", icon("rewind"), icon("play"), icon("ffwd")),
     row("tvrow bottom", rocker("volup", "voldown", "VOL"), icon("pause"), rocker("chup", "chdown", "CH"))];
 }
