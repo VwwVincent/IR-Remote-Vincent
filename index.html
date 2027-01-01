@@ -193,7 +193,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "4.1";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "4.2";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -441,42 +441,73 @@ const COLUMNS = 26 * 6 - 1, GAP = "     ", HOLD = 14;
 const rows = [0, 1, 2].map(() => ({text: "", cls: "", step: 0}));
 const plain = text => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/…/g, "...").replace(/\s+/g, " ").trim();
 const long = row => row.text.length * 6 - 1 > COLUMNS;
-// Bij het openen staat de naam van de makers er even, in een eigen letter op hetzelfde puntraster als de tekst.
-// Daarna dimt hij in schokjes weg.
-const LOGO = {
-  V: ["###.....###", "###.....###", "###.....###", "###.....###", "###.....###", "###.....###", "...........",
-      "###.....###", ".###...###.", ".###...###.", "..###.###..", "...#####...", "....###...."],
-  I: ["###", "###", "###", "###", "###", "###", "...", "###", "###", "###", "###", "###", "###"],
-  A: ["..#######..", ".#########.", "###.....###", "###.....###", "###.....###", "###.....###", "...........",
-      "###########", "###########", "###.....###", "###.....###", "###.....###", "###.....###"],
-  L: ["###........", "###........", "###........", "###........", "###........", "###........", "...........",
-      "###........", "###........", "###........", "###........", "###########", "###########"],
-  B: ["#########..", "##########.", "###.....###", "###.....###", "###....###.", "#########..", "...........",
-      "##########.", "###.....###", "###.....###", "###.....###", "##########.", "#########.."],
-  S: [".##########", "###########", "###........", "###........", "###........", "##########.", "...........",
-      "...########", "........###", "........###", "........###", "###########", "##########."],
+// Bij het openen staat de naam van de makers er even, op hetzelfde fijne puntraster als de tekst.
+// De letters zijn vormen die per puntje uitgerekend worden: half gevulde puntjes worden grijstinten.
+const LOGO = {                 // breedte en omtrekken, 19 puntjes hoog; een tweede omtrek is een gat
+  V: [15, ["0,0 4,0 7.500,13 11,0 15,0 9.500,19 5.500,19"]],
+  I: [4, ["0,0 4,0 4,19 0,19"]],
+  A: [15, ["5.500,0 9.500,0 15,19 11,19 9.900,15 5.100,15 4,19 0,19", "7.500,4.500 9.100,11.500 5.900,11.500"]],
+  L: [11, ["0,0 4,0 4,15.500 11,15.500 11,19 0,19"]],
+  B: [13, ["0,0 9,0 12,2.500 12,7 10,9.200 13,11.500 13,16.500 10,19 0,19",
+           "4,3.500 8,3.500 8,7.500 4,7.500", "4,11 9,11 9,15.500 4,15.500"]],
+  S: [13, ["3,0 13,0 13,3.500 4,3.500 4,7.700 10,7.700 13,10.700 13,16 10,19 0,19 0,15.500 9,15.500 9,11.200 3,11.200 0,8.200 0,3"]],
 };
+let logoSvg = "";
 function logo() {
-  const LINES = 27, width = 26 * 6 - 1;
-  const words = "VIVA LABS".split(" ").map(word => [...word]);
-  const size = word => word.reduce((sum, c) => sum + LOGO[c][0].length + 3, -3);
-  const total = size(words[0]) + 9 + size(words[1]);
-  let dots = "", x = Math.floor((width - total) / 2);
-  const dot = (px, py) => dots += `<rect x="${px}" y="${py}" width=".86" height=".86"/>`;
-  // Strepen links en rechts, zoals op een oude hifi.
-  const left = x - 6, right = x + total + 6;
-  [9, 13, 17].forEach((y, n) => {
-    for (let px = n * 5; px < left; px++) dot(px, y);
-    for (let px = right; px < width - n * 5; px++) dot(px, y);
-  });
-  words.forEach(word => {
-    word.forEach(c => {
-      LOGO[c].forEach((line, y) => [...line].forEach((v, dx) => { if (v === "#") dot(x + dx, y + 7); }));
-      x += LOGO[c][0].length + 3;
+  if (logoSvg) return logoSvg;
+  const width = 26 * 6 - 1, LINES = 27, TOP = 3, SLANT = .26;
+  const shapes = [];
+  let x = 0;
+  ["VIVA", "LABS"].forEach(word => {
+    [...word].forEach(c => {
+      const [w, outlines] = LOGO[c];
+      shapes.push(outlines.map(o => o.split(" ").map(p => { const [a, b] = p.split(",").map(Number); return [a + x, b]; })));
+      x += w + 2;
     });
-    x += 6;
+    x += 7;
   });
-  return `<svg viewBox="0 0 ${width} ${LINES}" role="img" aria-label="Viva Labs">${dots}</svg>`;
+  const left = (width - (x - 9) - SLANT * 19) / 2;
+  // Ligt het punt binnen een letter? Oneven aantal randen gekruist = binnen, zodat gaten open blijven.
+  const inside = (px, py) => {
+    const v = py - TOP;
+    if (v < 0 || v > 19) return false;
+    const u = px - left - SLANT * (19 - v);
+    return shapes.some(shape => {
+      let odd = false;
+      shape.forEach(points => points.forEach(([ax, ay], n) => {
+        const [bx, by] = points[(n + 1) % points.length];
+        if (ay > v !== by > v && u < ax + (v - ay) * (bx - ax) / (by - ay)) odd = !odd;
+      }));
+      return odd;
+    });
+  };
+  const cover = (col, row) => {
+    let hit = 0;
+    for (let a = 0; a < 4; a++)
+      for (let b = 0; b < 4; b++) hit += inside(col + (a + .5) / 4, row + (b + .5) / 4);
+    return hit / 16;
+  };
+  const filled = [];
+  for (let row = 0; row < LINES; row++)
+    filled.push(Array.from({length: width}, (_, col) => cover(col, row)));
+  const levels = {};
+  for (let row = 0; row < LINES; row++)
+    for (let col = 0; col < width; col++) {
+      // Van boven fel naar onder gedempt, met een glansstreep door het midden.
+      const v = (row - TOP) / 19;
+      const shine = row === 12 ? .3 : row === 13 ? 1.15 : 1 - .45 * Math.max(0, v);
+      let light = filled[row][col] * Math.min(1, shine);
+      // Zachte schaduw schuin eronder, en uiterst flauw de puntjes die uit staan.
+      const shadow = row > 1 && col > 1 ? filled[row - 2][col - 2] * .22 : 0;
+      light = Math.max(light, shadow, .05);
+      // Onder de naam een lijn die aan de uiteinden uitdooft.
+      if (row === LINES - 2) light = Math.max(light, .7 * Math.sin(Math.PI * (col + .5) / width) ** 2);
+      const level = Math.round(light * 20) / 20;
+      (levels[level] = levels[level] || []).push(`<rect x="${col}" y="${row}" width=".86" height=".86"/>`);
+    }
+  const groups = Object.entries(levels).map(([level, dots]) => `<g fill-opacity="${level}">${dots.join("")}</g>`);
+  logoSvg = `<svg viewBox="0 0 ${width} ${LINES}" role="img" aria-label="Viva Labs">${groups.join("")}</svg>`;
+  return logoSvg;
 }
 const INTRO_HOLD = 1000, INTRO_STEPS = [1, .7, .45, .25, .1], INTRO_STEP = 150;
 let intro = 0;                 // 0 = nog tonen, -1 = voorbij
