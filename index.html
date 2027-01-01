@@ -109,15 +109,17 @@
   .rc svg{display:block;margin:0 auto 2px;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;
     stroke-linecap:round;stroke-linejoin:round}
   .rc .small{font-size:11px;letter-spacing:.5px}
-  /* projector: klein en rustig */
-  .rc.projector{max-width:250px;padding:12px 18px 20px;border-radius:38px}
-  .rc.projector .emitter{width:64px;height:12px;margin-bottom:8px}
-  .rc.projector .round{width:52px;height:52px;font-size:19px}
+  /* projector: even vol als de airco, met schermpje */
+  .rc.projector{padding:12px 14px 18px;border-radius:40px}
+  .rc.projector .emitter{margin-bottom:10px}
+  .rc.projector .lcd{padding:6px 14px 10px}
+  .rc.projector .lcd strong{font-size:34px;line-height:46px}
+  .rc.projector .keys{margin:16px 12px 0}
+  .rc.projector .round{width:58px;height:58px}
   .rc.projector .small{font-size:9px}
-  .rc.projector .small svg{width:18px;height:18px;margin-bottom:0}
-  .rc.projector .dpad{width:184px;height:184px;margin:10px auto 14px;padding:8px;box-shadow:inset 0 1px 0 #ffffff30,0 6px 12px #0008,0 0 0 3px #151821}
-  .rc.projector .dpad button{font-size:17px;border-radius:18px}
-  .rc.projector .dpad button.ok{font-size:16px;border-radius:50%}
+  .rc.projector .small svg{width:19px;height:19px;margin-bottom:1px}
+  .rc.projector .dpad{width:236px;height:236px;margin:16px auto 4px}
+  .rc.projector .dpad button.ok{border-radius:50%}
   /* airco: compact genoeg om zonder scrollen te passen */
   .rc.airco{padding:12px 14px 20px;border-radius:40px}
   .rc.airco .emitter{margin-bottom:10px}
@@ -176,7 +178,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "3.3";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "3.4";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -385,7 +387,9 @@ function power(s, group, all, online) {
 }
 
 // Afstandsbediening van de projector: pijltjes, OK en back.
-let actions = false, powerAt = 0;
+let actions = false, powerAt = 0, lastKey = "Klaar";
+const KEYNAMES = {up: "▲ Omhoog", down: "▼ Omlaag", left: "◀ Links", right: "▶ Rechts", ok: "OK",
+  back: "Back", home: "Home", power: "Aan / uit"};
 
 function remotePad(s, online) {
   const known = ((s.keys || {}).Projector) || [];
@@ -400,6 +404,10 @@ function remotePad(s, online) {
         if (name === "power" && Date.now() - powerAt > 15000) {
           powerAt = Date.now(); localStorage.projectorOn = projectorOn(s) ? "0" : "1"; drawn = "";
         }
+        lastKey = KEYNAMES[name];
+        const screen = $("lcdKey"), state = $("lcdState");
+        if (screen) screen.textContent = lastKey;
+        if (state) state.textContent = localStorage.projectorOn === "1" ? "Aan" : "Uit";
         flash();
         send({action: "key", group: "Projector", key: name});
       }
@@ -407,8 +415,12 @@ function remotePad(s, online) {
     };
     return b;
   };
-  const top = element("div", "", "keys end"), pad = element("div", "", "dpad"), bottom = element("div", "", "keys");
-  top.append(key("power", "⏻", "round red"));        // alleen aan/uit, zonder de opstarthandeling
+  const lcd = element("div", "", "lcd"), info = element("div"), screen = element("strong", lastKey);
+  const state = element("span", projectorOn(s) ? "Aan" : "Uit");
+  screen.id = "lcdKey"; state.id = "lcdState";
+  info.append(element("span", "📽️ Projector"), state);
+  lcd.append(element("small", "Laatst verzonden toets"), screen, info);
+  const pad = element("div", "", "dpad"), row = element("div", "", "keys");
   pad.append(key("up", "▲", "", "1 / 2"), key("left", "◀", "", "2 / 1"), key("ok", "OK", "ok", "2 / 2"),
     key("right", "▶", "", "2 / 3"), key("down", "▼", "", "3 / 2"));
   const icon = (name, path, text) => {
@@ -416,9 +428,10 @@ function remotePad(s, online) {
     b.innerHTML = `<svg viewBox="0 0 24 24"><path d="${path}"/></svg>${text}`;
     return b;
   };
-  bottom.append(icon("back", "M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6", "BACK"),
+  row.append(icon("back", "M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6", "BACK"),
+    key("power", "⏻", "round red"),        // alleen aan/uit, zonder de opstarthandeling
     icon("home", "M3 11.5 12 4l9 7.5M6 10v10h12V10", "HOME"));
-  const body = shell(top, pad, bottom);
+  const body = shell(lcd, row, pad);
   body.className = "rc projector";
   return body;
 }
@@ -696,7 +709,7 @@ function draw() {
     $("list").replaceChildren(...groups.map(g => {
       const job = jobOf(s, g);
       const b = element("button", "", "soft");
-      const label = job ? `${g}  ·  stap ${job.step + 1} van ${job.total}` : g + "  ›";
+      const label = job ? `${g}  ·  stap ${job.step + 1} van ${job.total}` : g === "Projector" || g === "Airco" ? g + " Remote" : g + "  ›";
       if (job) b.append(fill(job));
       b.append(element("span", label));
       b.onclick = open_(g);
