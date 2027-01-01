@@ -211,7 +211,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "5.5";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "5.6";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -1056,6 +1056,7 @@ function draw() {
     $("list").className = "remote";          // onderaan, binnen bereik van de duimen
     $("list").replaceChildren(...remote(s, all, online));
     scrollTo(0, 0);
+    paintHome();                   // het nieuwe schermpje meteen vullen, ook terwijl "Verzonden" blijft staan
     fit();
     return;
   }
