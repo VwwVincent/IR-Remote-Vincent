@@ -197,6 +197,8 @@
     <button id="actProjector" class="soft" hidden>Handelingen projector</button>
     <button id="actAirco" class="soft" hidden>Handelingen airco</button>
     <button id="links" class="soft" hidden>Siri-links</button>
+    <button id="blasters" class="soft" hidden>Herkende zenders</button>
+    <div id="blasterList" class="muted" style="text-align:center;white-space:pre-line;margin-top:8px" hidden></div>
     <button id="check" class="soft">Controleer op updates</button>
     <button id="signin" class="soft" hidden>Aanmelden</button>
     <button id="logout" class="soft" hidden>Afmelden</button>
@@ -214,7 +216,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "6.1";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "6.2";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -1143,7 +1145,7 @@ function draw() {
 
 async function refresh() {
   if (document.hidden || !localStorage.refresh) return;
-  try { status = await db("status"); draw(); await runLink(); }
+  try { status = await db("status"); draw(); if (!$("blasterList").hidden) listBlasters(); await runLink(); }
   catch (e) { $("state").replaceChildren(element("span", "○ Geen verbinding", "badge off")); }
 }
 
@@ -1153,6 +1155,8 @@ function show() {
   $("logout").hidden = !inside;
   $("signin").hidden = inside || !ready;
   $("links").hidden = !inside;
+  $("blasters").hidden = !inside;
+  if (!inside) $("blasterList").hidden = true;
   $("actProjector").hidden = $("actAirco").hidden = !inside;
   if (pending && !inside) notice("Meld eerst aan, daarna wordt de opdracht uitgevoerd.");
   if (!ready) $("state").textContent = "Vul eerst config.js in.";
@@ -1173,6 +1177,18 @@ $("login").onsubmit = async e => {
     $("state").textContent = "";
     show();
   } catch (x) { $("state").textContent = "Aanmelden mislukt."; }
+};
+// Wat het toestel thuis aan infraroodzenders ziet.
+function listBlasters() {
+  const found = status && status.blasters;
+  $("blasterList").textContent = !status || Date.now() - status.seen >= 75000 ? "Het toestel thuis is offline."
+    : found ? found.join("\n")
+    : status.dongle !== undefined && found === undefined ? "Geen zender gevonden, of de app thuis is ouder dan 2.6."
+    : "Geen zender gevonden.";
+}
+$("blasters").onclick = () => {
+  $("blasterList").hidden = !$("blasterList").hidden;
+  listBlasters();
 };
 $("logout").onclick = () => { $("menu").hidden = true; localStorage.removeItem("refresh"); idToken = null; status = null; $("state").textContent = ""; show(); };
 // Updatecontrole: version.json altijd vers van de server halen.
