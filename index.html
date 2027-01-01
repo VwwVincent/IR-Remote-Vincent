@@ -95,6 +95,8 @@
   #list.home::before{content:"";display:block;width:96px;height:16px;margin:0 auto 4px;border-radius:10px;
     background:radial-gradient(circle,#4a1418 0 4px,transparent 5px),linear-gradient(#050507,#241418);
     box-shadow:inset 0 2px 4px #000,0 1px 0 #ffffff25}
+  #list.home[data-tx]::before{background:radial-gradient(circle,#ff4a50 0 4px,#ff3b41cc 6px,#ff3b4155 12px,transparent 24px),
+    linear-gradient(#050507,#241418);box-shadow:0 0 14px 2px #ff3b4170}
   #list.home .group{margin-top:12px;gap:10px}
   #list.home .group button{height:56px;margin:0;border-radius:18px;font-size:16px;font-weight:600;
     background:linear-gradient(#454c61,#272c3a);
@@ -234,7 +236,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "7.0";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "7.1";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -281,7 +283,14 @@ function shell(...children) {
   body.append(emitter, ...children);
   return body;
 }
+let homeTimer;
 function flash() {
+  const list = $("list");
+  if (list && list.dataset) {
+    clearTimeout(homeTimer);
+    list.dataset.tx = "1";
+    homeTimer = setTimeout(() => delete list.dataset.tx, 450);
+  }
   const e = $("emitter");
   if (!e || !e.classList) return;
   e.classList.add("on");
@@ -316,6 +325,7 @@ async function db(path, method = "GET", body) {
 async function send(command) {
   if (command.action === "play" || command.action === "airco") animate();
   if (command.action === "key") animate(true);
+  if (["play", "airco", "key"].includes(command.action)) flash();
   if (command.action !== "key") {                 // bij losse toetsen blijft de status staan
     sentAt = Date.now();
     $("state").textContent = "Verzonden, even wachten…";
