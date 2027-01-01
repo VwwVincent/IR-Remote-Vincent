@@ -232,7 +232,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "7.2";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "7.4";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -316,6 +316,8 @@ async function db(path, method = "GET", body) {
 }
 
 async function send(command) {
+  if (command.action === "play") starting = {at: Date.now(), pattern: command.pattern}, pressed = null;
+  if (command.action === "stop") starting = null;
   if (command.action === "play" || command.action === "airco") animate();
   if (command.action === "key") animate(true);
   if (["play", "airco", "key"].includes(command.action)) flash();
@@ -454,7 +456,7 @@ const FONT = ("A7E1111117E B7F49494936 C3E41414122 D7F4141221C E7F49494941 F7F09
   "I00417F4100 J2040413F01 K7F08142241 L7F40404040 M7F020C027F N7F0408107F O3E4141413E P7F09090906 Q3E4151215E " +
   "R7F09192946 S4649494931 T01017F0101 U3F4040403F V1F2040201F W3F4038403F X6314081463 Y0708700807 Z6151494543 " +
   "/2010080402 03E5149453E 100427F4000 24261514946 32141454B31 41814127F10 52745454539 63C4A494930 70171090503 " +
-  "83649494936 9064949291E :0036360000 .0060600000 ,0050300000 -0808080808 °0006090906 (001C224100 )0041221C00 " +
+  "83649494936 9064949291E %2313086462 :0036360000 .0060600000 ,0050300000 -0808080808 °0006090906 (001C224100 )0041221C00 " +
   "!00005F0000 ?0201510906 +08083E0808 '0000030000").split(" ").reduce((f, g) => (f[g[0]] = g.slice(1), f), {});
 function matrix(text) {
   let dots = "";
@@ -639,14 +641,15 @@ function paintHome() {
   const badge = state.querySelector(".badge");
   if (badge) linkState = {text: badge.textContent.replace(/^[●○]\s*/, ""), cls: badge.className.replace("badge", "").trim()};
   const detail = badge ? (state.querySelector("div") || {}).textContent || "" : state.textContent;
-  paintStrip(detail);
+  const [first, second] = detail.split("\n");
+  paintStrip(second || first);       // op de remotes is maar een regel: toon wat eraan komt
   if (!screen) return;
   // "1/1 05:01  Airco ... gelukt": datum en uur op een eigen regel.
   const m = /^(\d+\/\d+\s+\d+:\d+)\s+(.*)$/.exec(detail);
   if (!screen.children.length) screen.replaceChildren(...rows.map(() => element("div", "", "line")));
   homeBar(screen.children[0], m ? plain(m[1]) : "");
-  setRow(1, "");
-  setRow(2, m ? m[2] : detail);
+  setRow(1, second ? first : "");
+  setRow(2, second || (m ? m[2] : detail));
   if (intro >= 0) frameIntro(screen);
 }
 // Wie meteen op een toets drukt, ziet direct het antwoord in plaats van de intro.
@@ -1047,6 +1050,33 @@ function addTicks() {
     b.append(t);
   });
 }
+// Zolang een reeks loopt (projector aan of uit) toont het scherm hoe ver ze staat, niet de vorige melding.
+let starting = null;          // net gestart, het toestel thuis heeft het nog niet gemeld
+// Twee regels: welke reeks en hoe ver, en daaronder wat er hierna komt en over hoeveel seconden.
+function running(s) {
+  const find = id => (s.patterns || []).find(p => p.id === id) || {};
+  const job = jobs(s)[0];
+  if (job) {
+    starting = null;
+    const p = find(job.pattern), title = `${p.name || job.group} ${Math.floor(100 * Math.min(1, progress(job)))}%`;
+    if (!p.waits || !job.duration) return title;
+    // Na stap n wacht de app de som van de eerste n wachttijden af.
+    const due = p.waits.slice(0, job.step + 1).reduce((a, b) => a + b, 0);
+    const left = Math.max(0, Math.ceil(due - (Date.now() - s.seen + job.elapsed) / 1000));
+    const next = (p.steps || [])[job.step + 1];
+    return `${title}\n${next ? next : "Klaar"} over ${left}s`;
+  }
+  return starting && Date.now() - starting.at < 8000 && find(starting.pattern).name
+    ? `${find(starting.pattern).name}\nStarten...` : "";
+}
+// Het aftellen loopt elke seconde door, ook tussen twee meldingen van het toestel thuis.
+setInterval(() => {
+  const line = status && Date.now() - sentAt > 3000 && Date.now() - status.seen < 75000 &&
+    jobs(status).length && $("state").querySelector("div");
+  if (!line) return;
+  const text = running(status);
+  if (line.textContent !== text) line.textContent = text;
+}, 500);
 function draw() {
   const s = status, online = s && Date.now() - s.seen < 75000;
   if (Date.now() - sentAt > 3000) {
@@ -1054,7 +1084,8 @@ function draw() {
     else {
       const badge = !online ? ["○ Toestel offline", "badge off"]
         : s.dongle ? ["● Toestel online", "badge on"] : ["● Online, maar geen dongle", "badge warn"];
-      $("state").replaceChildren(element("span", ...badge), element("div", pressed && Date.now() - pressed.at < 15000 ? pressed.text : s.last || ""));
+      $("state").replaceChildren(element("span", ...badge), element("div", (online && running(s)) ||
+        (pressed && Date.now() - pressed.at < 15000 ? pressed.text : s.last || "")));
     }
   }
   if (draft) return;                   // niet hertekenen terwijl je typt
