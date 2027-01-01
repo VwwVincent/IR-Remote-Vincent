@@ -51,6 +51,16 @@
   #list.home{position:fixed;left:16px;right:16px;max-width:480px;margin:auto;
     bottom:calc(env(safe-area-inset-bottom) + 16px)}
   #fx{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:5}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+  .chips button{flex:1 0 28%;width:auto;margin:0;padding:12px 6px;font-size:15px}
+  .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:300px;margin:18px auto}
+  .pad button{height:84px;margin:0;font-size:28px;background:#2a3040}
+  .pad button.small{font-size:18px}
+  .pad button.ok{background:#4f6bff;border-radius:50%;font-size:22px}
+  .pad button.empty{background:transparent;border:2px dashed #4a5370;color:#9aa3b8}
+  .pad button.waiting{background:#b7791f;color:#fff;animation:pulse 1s ease-in-out infinite alternate}
+  .pad button:active{filter:brightness(1.7)}
+  @keyframes pulse{to{opacity:.45}}
   [hidden]{display:none}
 </style>
 </head>
@@ -77,7 +87,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "2.3";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "2.4";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -93,6 +103,12 @@ function aircoCard(s, online) {
     b.onclick = () => { action(); draw(); };
     return b;
   };
+  // Alle standen naast elkaar, zodat je er rechtstreeks op tikt.
+  const choice = (title, names, field) => {
+    const chips = element("div", "", "chips");
+    chips.append(...names.map((n, i) => button(n, pick[field] === i ? "" : "soft", () => pick[field] = i)));
+    return [element("div", title, "muted"), chips];
+  };
   const row = element("div", "", "row");
   row.append(button("−", "soft", () => pick.temp = Math.max(16, pick.temp - 1)),
     element("strong", pick.temp + "°"),
@@ -101,8 +117,7 @@ function aircoCard(s, online) {
   const off = button("■ Uit", "stop", () => send({action: "airco", on: false, ...pick}));
   apply.disabled = off.disabled = !online || blocked(s, "Airco");
   card.append(element("div", "Laatst verzonden: " + describe(s.airco), "muted"), row,
-    button("Stand: " + MODES[pick.mode], "soft", () => pick.mode = (pick.mode + 1) % MODES.length),
-    button("Ventilator: " + FANS[pick.fan], "soft", () => pick.fan = (pick.fan + 1) % FANS.length),
+    ...choice("Stand", MODES, "mode"), ...choice("Ventilator", FANS, "fan"),
     apply, off);
   return card;
 }
@@ -133,9 +148,11 @@ async function db(path, method = "GET", body) {
 }
 
 async function send(command) {
-  sentAt = Date.now();
   if (command.action === "play" || command.action === "airco") animate();
-  $("state").textContent = "Verzonden, even wachten…";
+  if (command.action !== "key") {                 // bij losse toetsen blijft de status staan
+    sentAt = Date.now();
+    $("state").textContent = "Verzonden, even wachten…";
+  }
   try { await db("command", "PUT", {...command, at: Date.now()}); }
   catch (e) { $("state").textContent = "Verzenden mislukt. Heb je internet?"; }
 }
@@ -236,6 +253,62 @@ function power(s, group, all, online) {
   b.disabled = !online || blocked(s, group);
   b.onclick = action;
   return b;
+}
+
+// Afstandsbediening van de projector: pijltjes, OK en back.
+let actions = false, programming = false;
+
+function remotePad(s, online) {
+  const known = ((s.keys || {}).Projector) || [];
+  const pad = element("div", "", "pad");
+  const key = (name, label, place, cls) => {
+    const waiting = s.learning === "Projector/" + name;
+    const b = element("button", label, [cls, known.includes(name) ? "" : "empty", waiting ? "waiting" : ""].filter(Boolean).join(" "));
+    b.style.gridArea = place;
+    b.setAttribute("aria-label", name);
+    b.disabled = !online || !s.keys;
+    b.onclick = () => {
+      if (programming) send({action: "learnkey", group: "Projector", key: name});
+      else if (known.includes(name)) send({action: "key", group: "Projector", key: name});
+      else notice("Deze knop is nog niet geprogrammeerd. Tik eerst op Knoppen programmeren.");
+    };
+    pad.append(b);
+  };
+  key("up", "▲", "1 / 2");
+  key("left", "◀", "2 / 1");
+  key("ok", "OK", "2 / 2", "ok");
+  key("right", "▶", "2 / 3");
+  key("down", "▼", "3 / 2");
+  key("back", "↩ Back", "4 / 1", "small");
+  return pad;
+}
+
+function remote(s, all, online) {
+  const parts = [];
+  if (openGroup === "Airco") parts.push(aircoCard(s, online));
+  else {
+    const card = element("div", "", "card");
+    const p = power(s, openGroup, all, online);
+    const pad = remotePad(s, online);
+    if (p) { p.style.gridArea = "4 / 3"; pad.append(p); }
+    card.append(pad);
+    if (!s.keys) card.append(element("div", "Installeer app-versie 2.1 om deze knoppen te gebruiken.", "muted"));
+    else {
+      if (programming) card.append(element("div",
+        "Tik op een knop en druk daarna kort op dezelfde toets van de echte afstandsbediening, vlak bij de dongle.", "muted"));
+      const toggle = element("button", programming ? "✓ Klaar met programmeren" : "Knoppen programmeren", "soft");
+      toggle.onclick = () => {
+        if (programming && s.learning) send({action: "learnstop"});
+        programming = !programming; notice(""); draw();
+      };
+      card.append(toggle);
+    }
+    parts.push(card);
+  }
+  const more = element("button", "Handelingen  ›", "soft");
+  more.onclick = () => { actions = true; notice(""); draw(); };
+  parts.push(more);
+  return parts;
 }
 
 // Lopende opdrachten; een oudere app kent er maar één tegelijk.
@@ -421,7 +494,7 @@ function draw() {
     }
   }
   if (draft) return;                   // niet hertekenen terwijl je typt
-  const key = JSON.stringify([openGroup, pick, s && s.airco, online, s && s.patterns, jobs(s).map(j => [j.group, j.pattern, j.step])]);
+  const key = JSON.stringify([openGroup, actions, programming, s && s.keys, s && s.learning, pick, s && s.airco, online, s && s.patterns, jobs(s).map(j => [j.group, j.pattern, j.step])]);
   if (key === drawn) return;           // niet hertekenen als er niets veranderde
   drawn = key;
   const open = [...document.querySelectorAll("details")].map(d => d.open);
@@ -430,7 +503,7 @@ function draw() {
   const groups = [...new Set([...all.map(groupOf), ...(s && s.airco ? ["Airco"] : [])])]
     .sort((a, b) => rank(a) - rank(b));
   if (!groups.includes(openGroup)) openGroup = null;
-  const open_ = g => () => { openGroup = g; draw(); };
+  const open_ = g => () => { openGroup = g; actions = programming = false; notice(""); draw(); };
   $("list").className = openGroup ? "" : "home";
   if (!openGroup) {
     $("list").replaceChildren(...groups.map(g => {
@@ -448,10 +521,16 @@ function draw() {
     }));
     return;
   }
+  const hasRemote = openGroup === "Projector" || (openGroup === "Airco" && s.airco);
   const back = element("button", "‹  Terug", "soft");
-  back.onclick = open_(null);
-  $("list").replaceChildren(back, element("h2", openGroup),
-    ...(openGroup === "Airco" && s.airco ? [aircoCard(s, online)] : []), ...all.filter(p => groupOf(p) === openGroup).map((p, n) => {
+  back.onclick = hasRemote && actions ? () => { actions = false; draw(); } : open_(null);
+  if (hasRemote && !actions) {
+    $("list").replaceChildren(back, element("h2", openGroup), ...remote(s, all, online));
+    return;
+  }
+  const mine_ = all.filter(p => groupOf(p) === openGroup);
+  $("list").replaceChildren(back, element("h2", hasRemote ? openGroup + ": handelingen" : openGroup),
+    ...(mine_.length ? [] : [element("div", "Nog geen handelingen. Maak ze in de app.", "muted")]), ...mine_.map((p, n) => {
     const card = element("div", "", "card"), mine = jobs(s).find(j => j.pattern === p.id);
     card.append(element("b", p.short || p.name));
     if (p.time >= 0) card.append(element("div",
