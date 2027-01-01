@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="IRFi Remote">
-<title>IRFi Remote</title>
+<meta name="apple-mobile-web-app-title" content="Viva Home">
+<title>Viva Home</title>
 <link rel="apple-touch-icon" href="icon.png">
 <style>
   *{touch-action:pan-x pan-y}   /* niet zoomen: niet met twee vingers en niet bij dubbeltikken */
@@ -190,7 +190,7 @@
 </head>
 <body>
 <main>
-  <header><button id="back" aria-label="Terug" hidden>‹</button><h1 id="title">IRFi Remote</h1><button id="burger" aria-label="Menu">☰</button></header>
+  <header><button id="back" aria-label="Terug" hidden>‹</button><h1 id="title">Viva Home</h1><button id="burger" aria-label="Menu">☰</button></header>
   <div id="state" class="muted"></div>
   <div id="menu" class="card" hidden>
     <button id="actProjector" class="soft" hidden>Handelingen projector</button>
@@ -213,7 +213,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "5.8";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "5.9";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -785,7 +785,7 @@ const point = t => !turn ? [t.clientX, t.clientY]
 // Titel en pijltje terug; op een afstandsbediening mag niets scrollen.
 function header() {
   const links = draft === true, sub = !!openGroup || links;
-  const name = links ? "Siri-links" : openGroup ? openGroup : "IRFi Remote";
+  const name = links ? "Siri-links" : openGroup ? openGroup : "Viva Home";
   $("back").hidden = !sub;
   $("title").textContent = name;
   if (document.body) document.body.className = sub ? "sub" : "";
