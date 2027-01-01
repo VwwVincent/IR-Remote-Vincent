@@ -92,11 +92,7 @@
   #list.home{padding:12px 14px 22px;border-radius:40px;max-width:340px;
     background:linear-gradient(105deg,#14161c 0%,#3a4050 14%,#2a2f3c 45%,#232733 80%,#101217 100%);
     box-shadow:inset 0 2px 1px #ffffff40,inset 0 -6px 10px #0009,0 22px 34px #000b,0 4px 0 #0b0c10}
-  #list.home::before{content:"";display:block;width:96px;height:16px;margin:0 auto 4px;border-radius:10px;
-    background:radial-gradient(circle,#4a1418 0 4px,transparent 5px),linear-gradient(#050507,#241418);
-    box-shadow:inset 0 2px 4px #000,0 1px 0 #ffffff25}
-  #list.home[data-tx]::before{background:radial-gradient(circle,#ff4a50 0 4px,#ff3b41cc 6px,#ff3b4155 12px,transparent 24px),
-    linear-gradient(#050507,#241418);box-shadow:0 0 14px 2px #ff3b4170}
+  #list.home .emitter{margin-bottom:4px}
   #list.home .group{margin-top:12px;gap:10px}
   #list.home .group button{height:56px;margin:0;border-radius:18px;font-size:16px;font-weight:600;
     background:linear-gradient(#454c61,#272c3a);
@@ -236,7 +232,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "7.1";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "7.2";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -277,20 +273,17 @@ function aircoCard(s, online) {
 
 // De behuizing, met bovenaan het infraroodvenster dat oplicht bij het verzenden.
 function shell(...children) {
-  const body = element("div", "", "rc"), emitter = element("div", "", "emitter");
-  emitter.id = "emitter";
-  emitter.append(element("i"));
-  body.append(emitter, ...children);
+  const body = element("div", "", "rc");
+  body.append(lamp(), ...children);
   return body;
 }
-let homeTimer;
+function lamp() {
+  const emitter = element("div", "", "emitter");
+  emitter.id = "emitter";
+  emitter.append(element("i"));
+  return emitter;
+}
 function flash() {
-  const list = $("list");
-  if (list && list.dataset) {
-    clearTimeout(homeTimer);
-    list.dataset.tx = "1";
-    homeTimer = setTimeout(() => delete list.dataset.tx, 450);
-  }
   const e = $("emitter");
   if (!e || !e.classList) return;
   e.classList.add("on");
@@ -1081,7 +1074,7 @@ function draw() {
   if (!openGroup) {
     const screen = element("div", "", "lcd home");
     screen.id = "homeLcd";
-    $("list").replaceChildren(screen, ...groups.map(g => {
+    $("list").replaceChildren(lamp(), screen, ...groups.map(g => {
       const job = jobOf(s, g);
       const b = element("button", "", "soft");
       const label = job ? `${g}  ·  stap ${job.step + 1} van ${job.total}` : ["Projector", "Airco", "TV"].includes(g) ? g : g + "  ›";
