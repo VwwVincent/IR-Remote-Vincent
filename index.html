@@ -203,7 +203,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "4.8";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "4.9";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -525,8 +525,8 @@ const shade = (dot, level) => {
   const value = String(SHADES[level]);
   if (dot.getAttribute("fill-opacity") !== value) dot.setAttribute("fill-opacity", value);
 };
-// Het logo komt in schokjes op, krijgt de glans en schuift dan snel naar links weg.
-const INTRO_STEPS = 10, INTRO_STEP = 120, SCROLL_JUMP = 11, SCROLL_FRAME = 30;
+// Het logo komt in schokjes op, krijgt de glans en dimt dan weer in schokjes weg.
+const INTRO_STEPS = 10, INTRO_STEP = 120;
 let intro = 0;                 // 0 = nog tonen, -1 = voorbij
 let introTimers = [];
 // De glans van toen: een schuine band waarin de letters even een of twee tinten terugvallen.
@@ -537,18 +537,10 @@ function glint(dots, at) {
     shade(dot, d <= 3 ? Math.max(1, level - 2) : d <= 7 ? Math.max(1, level - 1) : level);
   });
 }
-// Opkomen in dezelfde vier tinten: niet alle puntjes tegelijk, zodat er toch veel stapjes zijn.
+// Opkomen en wegdimmen in dezelfde vier tinten: niet alle puntjes tegelijk, zodat er toch veel stapjes zijn.
 function fade(dots, step) {
   const part = step / INTRO_STEPS;
   dots.forEach(dot => shade(dot, Math.min(3, Math.floor(dot.dataset.l * part + (+dot.dataset.d + .5) / 16))));
-}
-// Wegschuiven: de puntjes blijven op hun plaats, het beeld verspringt kolom per kolom naar links.
-function scrollOut(all, offset) {
-  const width = 26 * 6 - 1;
-  all.forEach((dot, n) => {
-    const from = n % width + offset;
-    shade(dot, from < width ? +(all[n - n % width + from].dataset.l || 0) : 0);
-  });
 }
 function endIntro(screen) {
   intro = -1;
@@ -566,7 +558,6 @@ function frameIntro(screen) {
   screen.append(big);
   screen.classList.add("starting");
   const dots = [...big.querySelectorAll("rect[data-s]")], lit = [...big.querySelectorAll("rect.lit")];
-  const all = [...big.querySelectorAll("rect")];
   const later = (ms, run) => introTimers.push(setTimeout(run, ms));
   introTimers = [];
   fade(lit, 0);
@@ -577,9 +568,9 @@ function frameIntro(screen) {
     later(time, () => glint(dots, here));
   }
   time += 150;
-  for (let offset = SCROLL_JUMP; offset < 26 * 6 - 1 + SCROLL_JUMP; offset += SCROLL_JUMP, time += SCROLL_FRAME) {
-    const here = offset;
-    later(time, () => scrollOut(all, here));
+  for (let n = INTRO_STEPS - 1; n >= 0; n--, time += INTRO_STEP) {
+    const step = n;
+    later(time, () => fade(lit, step));
   }
   later(time, () => endIntro(screen));
 }
