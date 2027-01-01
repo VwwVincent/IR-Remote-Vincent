@@ -141,6 +141,13 @@
     filter:drop-shadow(0 0 3px #6fe6d088)}
   .lcd .big svg{height:30px}
   .lcd .big svg.digits{height:44px}
+  .lcd.home{min-height:58px;margin-top:8px;padding:10px 12px;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;gap:5px}
+  .lcd div.line svg{height:11px}
+  .lcd div.status svg{height:13px}
+  .lcd .status.off{color:#ff6b70}
+  .lcd .status.warn{color:#f0b13c}
+  main:has(#homeLcd) #state{display:none}
   .rc .label{margin:14px 0 8px;text-align:center;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#8992ad}
   .rc .temp{display:flex;justify-content:center;gap:34px;margin-top:20px}
   @keyframes pulse{to{opacity:.45}}
@@ -182,7 +189,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "3.8";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "3.9";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -393,7 +400,9 @@ function power(s, group, all, online) {
 const FONT = ("A7E1111117E B7F49494936 C3E41414122 D7F4141221C E7F49494941 F7F09090901 G3E4149497A H7F0808087F " +
   "I00417F4100 J2040413F01 K7F08142241 L7F40404040 M7F020C027F N7F0408107F O3E4141413E P7F09090906 Q3E4151215E " +
   "R7F09192946 S4649494931 T01017F0101 U3F4040403F V1F2040201F W3F4038403F X6314081463 Y0708700807 Z6151494543 " +
-  "/2010080402").split(" ").reduce((f, g) => (f[g[0]] = g.slice(1), f), {});
+  "/2010080402 03E5149453E 100427F4000 24261514946 32141454B31 41814127F10 52745454539 63C4A494930 70171090503 " +
+  "83649494936 9064949291E :0036360000 .0060600000 ,0050300000 -0808080808 °0006090906 (001C224100 )0041221C00 " +
+  "!00005F0000 ?0201510906 +08083E0808 '0000030000").split(" ").reduce((f, g) => (f[g[0]] = g.slice(1), f), {});
 function matrix(text) {
   let dots = "";
   [...text.toUpperCase()].forEach((c, n) => {
@@ -421,6 +430,37 @@ function glyphs(svg, cls) {
   e.innerHTML = svg;
   return e;
 }
+
+// Schermpje op het startscherm: neemt over wat anders boven aan de pagina staat.
+function wrap(text, width) {
+  const plain = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/…/g, "...");
+  const lines = [""];
+  for (const word of plain.split(/\s+/).filter(Boolean).flatMap(w => w.match(new RegExp(".{1," + width + "}", "g")))) {
+    const line = lines[lines.length - 1];
+    if (!line) lines[lines.length - 1] = word;
+    else if (line.length + 1 + word.length <= width) lines[lines.length - 1] = line + " " + word;
+    else lines.push(word);
+  }
+  return lines.filter(Boolean);
+}
+let linkState = null;          // laatst bekende toestand van het toestel thuis
+function paintHome() {
+  if (typeof MutationObserver !== "function") return;
+  const screen = $("homeLcd"), state = $("state");
+  if (!screen) return;
+  const badge = state.querySelector(".badge");
+  if (badge) linkState = {text: badge.textContent.replace(/^[●○]\s*/, ""), cls: badge.className.replace("badge", "").trim()};
+  const detail = badge ? (state.querySelector("div") || {}).textContent || "" : state.textContent;
+  const rows = [];
+  if (linkState) rows.push(...wrap(linkState.text, 26).map(t => glyphs(matrix(t), "line status " + linkState.cls)));
+  // "1/1 05:01  Airco ... gelukt": datum en uur op een eigen regel.
+  const m = /^(\d+\/\d+\s+\d+:\d+)\s+(.*)$/.exec(detail);
+  for (const part of m ? [m[1], m[2]] : [detail])
+    rows.push(...wrap(part, 26).map(t => glyphs(matrix(t), "line")));
+  screen.replaceChildren(...rows);
+}
+if (typeof MutationObserver === "function")
+  new MutationObserver(paintHome).observe($("state"), {childList: true, characterData: true, subtree: true});
 
 // Afstandsbediening van de projector: pijltjes, OK en back.
 let actions = false, powerAt = 0, lastKey = "Klaar";
@@ -742,7 +782,9 @@ function draw() {
   const open_ = g => () => { openGroup = g; actions = false; notice(""); draw(); };
   $("list").className = openGroup ? "" : "home";
   if (!openGroup) {
-    $("list").replaceChildren(...groups.map(g => {
+    const screen = element("div", "", "lcd home");
+    screen.id = "homeLcd";
+    $("list").replaceChildren(screen, ...groups.map(g => {
       const job = jobOf(s, g);
       const b = element("button", "", "soft");
       const label = job ? `${g}  ·  stap ${job.step + 1} van ${job.total}` : g === "Projector" || g === "Airco" ? g + " Remote" : g + "  ›";
@@ -755,6 +797,7 @@ function draw() {
       if (p) line.append(p);
       return line;
     }));
+    paintHome();
     return;
   }
   const hasRemote = openGroup === "Projector" || (openGroup === "Airco" && s.airco);
