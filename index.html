@@ -232,7 +232,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "7.9";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "8.1";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -1074,6 +1074,13 @@ function running(s) {
     const due = p.waits.slice(0, job.step + 1).reduce((a, b) => a + b, 0);
     const left = Math.max(0, Math.ceil(due - (Date.now() - s.seen + job.elapsed) / 1000));
     const next = (p.steps || [])[job.step + 1];
+    // Tijdens het booten zegt de knopnaam niets: toon gewoon wat er daarna gebeurt.
+    if (booting(p) && !job.step && next) return `${title}\nVolgende stap: app starten`;
+    // Vanaf stap 2 van het opstarten: hoelang het nog duurt tot alles klaar is.
+    if (booting(p) && job.step) {
+      const total = p.waits.reduce((a, b) => a + b, 0);
+      return `${title}\nKlaar over ${Math.max(0, Math.ceil(total - (Date.now() - s.seen + job.elapsed) / 1000))}s`;
+    }
     return `${title}\n${next ? next : "Klaar"} over ${left}s`;
   }
   return starting && Date.now() - starting.at < 8000 && find(starting.pattern).name
