@@ -164,6 +164,7 @@
   .lcd.home .intro svg{width:100%;height:auto;max-width:none;aspect-ratio:155/27}
   #list.home .group button{white-space:nowrap}
   :where(.rc,#list.home) button,#back{position:relative}
+  #list.ghost,#list.ghost *{pointer-events:none}
   button input.tick{position:absolute;left:0;top:0;width:100%;height:100%;margin:0;padding:0;border-radius:inherit;opacity:0}
   .lcd .status.off{color:#ff6b70}
   .lcd .status.warn{color:#f0b13c}
@@ -213,7 +214,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "6.0";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "6.1";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -802,9 +803,30 @@ function fit() {
     body.style.transform = `scale(${k})`;
   }
 }
+// Van het startscherm naar een bediening en terug draaien ze als op een wiel, in de diepte.
+// De oude blijft even als kopie staan en draait weg, terwijl de nieuwe van de andere kant binnendraait.
+const WHEEL = {duration: 600, easing: "cubic-bezier(.35,.05,.2,1)", fill: "both"};
+const onWheel = angle => ({opacity: angle ? 0 : 1,
+  transform: `perspective(1100px) translateZ(-300px) rotateY(${angle}deg) translateZ(300px)`});
+function turnWheel(direction, change) {          // 1 = verder (nieuwe komt van rechts), -1 = terug
+  const list = $("list");
+  if (!list.animate || !list.cloneNode) return change();
+  document.querySelectorAll(".ghost").forEach(g => g.remove());
+  const ghost = list.cloneNode(true);
+  ghost.classList.add("ghost");
+  ghost.querySelectorAll("[id]").forEach(e => e.removeAttribute("id"));
+  change();
+  document.body.append(ghost);
+  list.getAnimations().forEach(a => a.cancel());
+  ghost.animate([onWheel(0), onWheel(-85 * direction)], WHEEL).onfinish = () => ghost.remove();
+  list.animate([onWheel(85 * direction), onWheel(0)], WHEEL).onfinish = () => {
+    list.getAnimations().forEach(a => a.cancel());
+    fit();
+  };
+}
 function goBack() {
   if (draft) draft = null;
-  else { openGroup = null; actions = false; }
+  else return turnWheel(-1, () => { openGroup = null; actions = false; drawn = ""; notice(""); draw(); });
   drawn = ""; notice(""); draw();
 }
 
@@ -1048,7 +1070,7 @@ function draw() {
   const groups = [...new Set([...all.map(groupOf), ...(s && s.airco ? ["Airco"] : [])])]
     .sort((a, b) => rank(a) - rank(b));
   if (!groups.includes(openGroup)) openGroup = null;
-  const open_ = g => () => { openGroup = g; actions = false; notice(""); draw(); };
+  const open_ = g => () => turnWheel(1, () => { openGroup = g; actions = false; notice(""); draw(); });
   $("list").className = openGroup ? "" : "home";
   if (!openGroup) {
     const screen = element("div", "", "lcd home");
