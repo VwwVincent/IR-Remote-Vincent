@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Viva Home">
 <title>Viva Home</title>
-<link rel="apple-touch-icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png?v=2">
 <style>
   *{touch-action:pan-x pan-y}   /* niet zoomen: niet met twee vingers en niet bij dubbeltikken */
   button,.row,summary{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -213,7 +213,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "5.9";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "6.0";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
