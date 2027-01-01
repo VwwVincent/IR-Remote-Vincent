@@ -147,7 +147,7 @@
   .lcd.home{position:relative}
   .lcd.home.starting div.line{visibility:hidden}
   .lcd.home .intro{position:absolute;left:12px;right:12px;top:0;bottom:0;display:flex;align-items:center}
-  .lcd.home .intro svg{width:100%;height:auto;max-width:none;aspect-ratio:53/7}
+  .lcd.home .intro svg{width:100%;height:auto;max-width:none;aspect-ratio:155/27}
   #list.home .group button{white-space:nowrap}
   .lcd .status.off{color:#ff6b70}
   .lcd .status.warn{color:#f0b13c}
@@ -193,7 +193,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "4.0";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "4.1";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -441,25 +441,64 @@ const COLUMNS = 26 * 6 - 1, GAP = "     ", HOLD = 14;
 const rows = [0, 1, 2].map(() => ({text: "", cls: "", step: 0}));
 const plain = text => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/…/g, "...").replace(/\s+/g, " ").trim();
 const long = row => row.text.length * 6 - 1 > COLUMNS;
-// Bij het openen schuift eerst de naam van de makers voorbij, in grote letters over het hele scherm.
-const INTRO = "VIVA LABS", INTRO_WIDTH = INTRO.length * 6 - 1, INTRO_HOLD = 26;
-let intro = 0;                 // stap van de intro, -1 = voorbij
+// Bij het openen staat de naam van de makers er even, in een eigen letter op hetzelfde puntraster als de tekst.
+// Daarna dimt hij in schokjes weg.
+const LOGO = {
+  V: ["###.....###", "###.....###", "###.....###", "###.....###", "###.....###", "###.....###", "...........",
+      "###.....###", ".###...###.", ".###...###.", "..###.###..", "...#####...", "....###...."],
+  I: ["###", "###", "###", "###", "###", "###", "...", "###", "###", "###", "###", "###", "###"],
+  A: ["..#######..", ".#########.", "###.....###", "###.....###", "###.....###", "###.....###", "...........",
+      "###########", "###########", "###.....###", "###.....###", "###.....###", "###.....###"],
+  L: ["###........", "###........", "###........", "###........", "###........", "###........", "...........",
+      "###........", "###........", "###........", "###........", "###########", "###########"],
+  B: ["#########..", "##########.", "###.....###", "###.....###", "###....###.", "#########..", "...........",
+      "##########.", "###.....###", "###.....###", "###.....###", "##########.", "#########.."],
+  S: [".##########", "###########", "###........", "###........", "###........", "##########.", "...........",
+      "...########", "........###", "........###", "........###", "###########", "##########."],
+};
+function logo() {
+  const LINES = 27, width = 26 * 6 - 1;
+  const words = "VIVA LABS".split(" ").map(word => [...word]);
+  const size = word => word.reduce((sum, c) => sum + LOGO[c][0].length + 3, -3);
+  const total = size(words[0]) + 9 + size(words[1]);
+  let dots = "", x = Math.floor((width - total) / 2);
+  const dot = (px, py) => dots += `<rect x="${px}" y="${py}" width=".86" height=".86"/>`;
+  // Strepen links en rechts, zoals op een oude hifi.
+  const left = x - 6, right = x + total + 6;
+  [9, 13, 17].forEach((y, n) => {
+    for (let px = n * 5; px < left; px++) dot(px, y);
+    for (let px = right; px < width - n * 5; px++) dot(px, y);
+  });
+  words.forEach(word => {
+    word.forEach(c => {
+      LOGO[c].forEach((line, y) => [...line].forEach((v, dx) => { if (v === "#") dot(x + dx, y + 7); }));
+      x += LOGO[c][0].length + 3;
+    });
+    x += 6;
+  });
+  return `<svg viewBox="0 0 ${width} ${LINES}" role="img" aria-label="Viva Labs">${dots}</svg>`;
+}
+const INTRO_HOLD = 1000, INTRO_STEPS = [1, .7, .45, .25, .1], INTRO_STEP = 150;
+let intro = 0;                 // 0 = nog tonen, -1 = voorbij
+let introTimers = [];
+function endIntro(screen) {
+  intro = -1;
+  introTimers.forEach(clearTimeout);
+  introTimers = [];
+  const big = screen.querySelector(".intro");
+  if (big) big.remove();
+  screen.classList.remove("starting");
+}
 function frameIntro(screen) {
-  let big = screen.querySelector(".intro");
-  if (intro < 0) {
-    if (big) big.remove();
-    screen.classList.remove("starting");
-    return;
-  }
-  if (!big) {
-    big = glyphs(matrix(INTRO), "intro");
-    screen.append(big);
-    screen.classList.add("starting");
-  }
-  // Van rechts binnen, even stilstaan in het midden, links weer buiten.
-  const x = intro < INTRO_WIDTH ? intro - INTRO_WIDTH : Math.max(0, intro - INTRO_WIDTH - INTRO_HOLD);
-  big.firstChild.setAttribute("viewBox", `${x} 0 ${INTRO_WIDTH} 7`);
-  if (x > INTRO_WIDTH) { intro = -1; frameIntro(screen); }
+  if (intro < 0) return endIntro(screen);
+  if (screen.querySelector(".intro")) return;
+  introTimers.forEach(clearTimeout);
+  const big = glyphs(logo(), "intro");
+  screen.append(big);
+  screen.classList.add("starting");
+  introTimers = INTRO_STEPS.slice(1).map((level, n) =>
+    setTimeout(() => big.style.opacity = level, INTRO_HOLD + n * INTRO_STEP));
+  introTimers.push(setTimeout(() => endIntro(screen), INTRO_HOLD + (INTRO_STEPS.length - 1) * INTRO_STEP));
 }
 function frameRow(row, svg) {
   const width = row.text.length * 6 - 1;
@@ -506,17 +545,10 @@ function paintHome() {
   setRow(2, m ? m[2] : detail);
   if (intro >= 0) frameIntro(screen);
 }
-// De intro loopt sneller dan de gewone tekst en duurt zo een viertal seconden.
-setInterval(() => {
-  const screen = typeof MutationObserver === "function" && $("homeLcd");
-  if (!screen || intro < 0 || document.hidden) return;
-  frameIntro(screen);
-  if (intro >= 0) intro++;
-}, 32);
 // Wie meteen op een toets drukt, ziet direct het antwoord in plaats van de intro.
 document.addEventListener("click", () => {
   const screen = typeof MutationObserver === "function" && $("homeLcd");
-  if (screen && intro >= 0) { intro = -1; frameIntro(screen); }
+  if (screen && intro >= 0) endIntro(screen);
 }, true);
 // Na een minuut of langer weg geldt het weer als openen.
 let leftAt = 0;
@@ -525,6 +557,8 @@ document.addEventListener("visibilitychange", () => {
   else if (leftAt && Date.now() - leftAt > 60000) {
     intro = 0;
     rows.forEach(row => row.step = 0);
+    const screen = typeof MutationObserver === "function" && $("homeLcd");
+    if (screen) frameIntro(screen);
   }
 });
 if (typeof MutationObserver === "function")
