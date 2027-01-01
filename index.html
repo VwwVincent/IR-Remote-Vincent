@@ -38,6 +38,10 @@
   .group button i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#4f6bff,#9b4fff);transition:width .25s linear}
   .group button.power{flex:0 0 68px;font-size:26px;align-self:stretch;background:#2a3040}
   .group button.power.on{background:#23775a}
+  .badge{display:inline-block;margin:4px 0;padding:6px 14px;border-radius:99px;font-size:16px;font-weight:600;color:#fff}
+  .badge.on{background:#1f8a5f}
+  .badge.off{background:#d13b40}
+  .badge.warn{background:#b7791f}
   [hidden]{display:none}
 </style>
 </head>
@@ -60,7 +64,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "2.0";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "2.1";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -151,7 +155,7 @@ function power(s, group, all, online) {
   const b = element("button", "⏻", on ? "power on" : "power");
   b.setAttribute("aria-label", group + (on ? " uitzetten" : " aanzetten"));
   b.disabled = !online || blocked(s, group);
-  b.onclick = () => confirm(group + (on ? " uitzetten?" : " aanzetten?")) && action();
+  b.onclick = action;
   return b;
 }
 
@@ -328,9 +332,12 @@ addEventListener("hashchange", () => { if (location.hash.includes("k=")) { pendi
 function draw() {
   const s = status, online = s && Date.now() - s.seen < 75000;
   if (Date.now() - sentAt > 3000) {
-    $("state").textContent = !s ? "Nog niets ontvangen van het toestel thuis."
-      : (online ? (s.dongle ? "● Toestel online" : "● Online, maar geen dongle") : "○ Toestel offline")
-        + (s.last ? " · " + s.last : "");
+    if (!s) $("state").textContent = "Nog niets ontvangen van het toestel thuis.";
+    else {
+      const badge = !online ? ["○ Toestel offline", "badge off"]
+        : s.dongle ? ["● Toestel online", "badge on"] : ["● Online, maar geen dongle", "badge warn"];
+      $("state").replaceChildren(element("span", ...badge), element("div", s.last || ""));
+    }
   }
   if (draft) return;                   // niet hertekenen terwijl je typt
   const key = JSON.stringify([openGroup, pick, s && s.airco, online, s && s.patterns, jobs(s).map(j => [j.group, j.pattern, j.step])]);
@@ -402,7 +409,7 @@ function draw() {
 async function refresh() {
   if (document.hidden || !localStorage.refresh) return;
   try { status = await db("status"); draw(); await runLink(); }
-  catch (e) { $("state").textContent = "Geen verbinding."; }
+  catch (e) { $("state").replaceChildren(element("span", "○ Geen verbinding", "badge off")); }
 }
 
 function show() {
