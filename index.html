@@ -193,7 +193,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "4.4";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "4.5";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -452,6 +452,8 @@ const LOGO = {                 // breedte en omtrekken, 19 puntjes hoog; een twe
            "4,3.500 8,3.500 8,7.500 4,7.500", "4,11 9,11 9,15.500 4,15.500"]],
   S: [13, ["3,0 13,0 13,3.500 4,3.500 4,7.700 10,7.700 13,10.700 13,16 10,19 0,19 0,15.500 9,15.500 9,11.200 3,11.200 0,8.200 0,3"]],
 };
+const SHADES = [.06, .34, .66, 1];   // uit, licht, half, vol: meer tinten kent zo'n scherm niet
+const DITHER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 let logoSvg = "";
 function logo() {
   if (logoSvg) return logoSvg;
@@ -490,38 +492,44 @@ function logo() {
   const filled = [];
   for (let row = 0; row < LINES; row++)
     filled.push(Array.from({length: width}, (_, col) => cover(col, row)));
-  const levels = {};
+  let dots = "";
   for (let row = 0; row < LINES; row++)
     for (let col = 0; col < width; col++) {
-      // Van boven fel naar onder gedempt, met een glansstreep door het midden.
-      const v = (row - TOP) / 19;
-      const shine = row === 12 ? .3 : row === 13 ? 1.15 : 1 - .45 * Math.max(0, v);
-      let light = filled[row][col] * Math.min(1, shine);
-      // Zachte schaduw schuin eronder, en uiterst flauw de puntjes die uit staan.
-      const shadow = row > 1 && col > 1 ? filled[row - 2][col - 2] * .22 : 0;
-      light = Math.max(light, shadow, .05);
+      // Bovenste helft vol, onderste half, met een donkere streep door het midden.
+      const ink = filled[row][col] * (row === 12 ? .34 : row < 12 ? 1 : .66);
+      const shadow = row > 1 && col > 1 && filled[row - 2][col - 2] > .5 ? .34 : 0;
+      let light = Math.max(ink, shadow);
       // Onder de naam een lijn die aan de uiteinden uitdooft.
-      if (row === LINES - 2) light = Math.max(light, .7 * Math.sin(Math.PI * (col + .5) / width) ** 2);
-      const level = Math.round(light * 20) / 20;
-      // Puntjes van de letters zelf onthouden hun plek op de schuine lijn, voor de glans.
-      const glint = filled[row][col] > .45 ? ` data-s="${Math.round(col + row * .6)}"` : "";
-      (levels[level] = levels[level] || []).push(`<rect x="${col}" y="${row}" width=".86" height=".86"${glint}/>`);
+      if (row === LINES - 2) light = Math.max(light, Math.sin(Math.PI * (col + .5) / width) ** 2 * .8);
+      let level = 0;
+      SHADES.forEach((shade, n) => { if (Math.abs(shade - light) < Math.abs(SHADES[level] - light)) level = n; });
+      // Letterpuntjes onthouden hun plek op de schuine lijn, voor de glans.
+      const glint = level && filled[row][col] > .45 ? ` data-s="${Math.round(col + row * .6)}"` : "";
+      const lit = level ? ` class="lit" data-l="${level}" data-d="${DITHER[(row % 4) * 4 + col % 4]}"` : "";
+      dots += `<rect x="${col}" y="${row}" width=".86" height=".86" fill-opacity="${SHADES[level]}"${lit}${glint}/>`;
     }
-  const groups = Object.entries(levels).map(([level, dots]) => `<g fill-opacity="${level}">${dots.join("")}</g>`);
-  logoSvg = `<svg viewBox="0 0 ${width} ${LINES}" role="img" aria-label="Viva Labs">${groups.join("")}</svg>`;
+  logoSvg = `<svg viewBox="0 0 ${width} ${LINES}" role="img" aria-label="Viva Labs">${dots}</svg>`;
   return logoSvg;
 }
-const INTRO_HOLD = 1500, INTRO_STEPS = [1, .88, .76, .65, .54, .44, .35, .26, .18, .11, .05], INTRO_STEP = 120;
+const shade = (dot, level) => {
+  const value = String(SHADES[level]);
+  if (dot.getAttribute("fill-opacity") !== value) dot.setAttribute("fill-opacity", value);
+};
+const INTRO_HOLD = 1500, INTRO_STEPS = 10, INTRO_STEP = 120;
 let intro = 0;                 // 0 = nog tonen, -1 = voorbij
 let introTimers = [];
-// Een schuine reflectie die van links naar rechts over de letters schuift: wit in het midden, zachter aan de randen.
-const GLINT_START = 300, GLINT_FRAME = 32, GLINT_JUMP = 5, GLINT_FROM = 4, GLINT_TO = 166;
+// De glans van toen: een schuine band waarin de letters even een of twee tinten terugvallen.
+const GLINT_START = 300, GLINT_FRAME = 40, GLINT_JUMP = 5, GLINT_FROM = 4, GLINT_TO = 166;
 function glint(dots, at) {
   dots.forEach(dot => {
-    const d = Math.abs(dot.dataset.s - at);
-    dot.style.fill = d <= 2 ? "#f2fffc" : d <= 5 ? "#b4fbec" : d <= 8 ? "#86f0dc" : "";
-    dot.style.fillOpacity = d <= 2 ? 1 : d <= 5 ? .97 : d <= 8 ? .9 : "";
+    const d = Math.abs(dot.dataset.s - at), level = +dot.dataset.l;
+    shade(dot, d <= 3 ? Math.max(1, level - 2) : d <= 7 ? Math.max(1, level - 1) : level);
   });
+}
+// Wegdimmen in dezelfde vier tinten: niet alle puntjes zakken tegelijk, zodat er toch veel stapjes zijn.
+function fade(dots, step) {
+  const left = 1 - step / INTRO_STEPS;
+  dots.forEach(dot => shade(dot, Math.min(3, Math.floor(dot.dataset.l * left + (+dot.dataset.d + .5) / 16))));
 }
 function endIntro(screen) {
   intro = -1;
@@ -538,12 +546,12 @@ function frameIntro(screen) {
   const big = glyphs(logo(), "intro");
   screen.append(big);
   screen.classList.add("starting");
-  const dots = [...big.querySelectorAll("rect[data-s]")];
-  introTimers = INTRO_STEPS.slice(1).map((level, n) =>
-    setTimeout(() => big.style.opacity = level, INTRO_HOLD + n * INTRO_STEP));
+  const dots = [...big.querySelectorAll("rect[data-s]")], lit = [...big.querySelectorAll("rect.lit")];
+  introTimers = Array.from({length: INTRO_STEPS}, (_, n) =>
+    setTimeout(() => fade(lit, n + 1), INTRO_HOLD + n * INTRO_STEP));
   for (let at = GLINT_FROM, n = 0; at <= GLINT_TO; at += GLINT_JUMP, n++)
     introTimers.push(setTimeout(() => glint(dots, at), GLINT_START + n * GLINT_FRAME));
-  introTimers.push(setTimeout(() => endIntro(screen), INTRO_HOLD + (INTRO_STEPS.length - 1) * INTRO_STEP));
+  introTimers.push(setTimeout(() => endIntro(screen), INTRO_HOLD + INTRO_STEPS * INTRO_STEP));
 }
 function frameRow(row, svg) {
   const width = row.text.length * 6 - 1;
