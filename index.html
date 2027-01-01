@@ -232,7 +232,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "7.4";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "7.5";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -1053,12 +1053,13 @@ function addTicks() {
 // Zolang een reeks loopt (projector aan of uit) toont het scherm hoe ver ze staat, niet de vorige melding.
 let starting = null;          // net gestart, het toestel thuis heeft het nog niet gemeld
 // Twee regels: welke reeks en hoe ver, en daaronder wat er hierna komt en over hoeveel seconden.
+const booting = p => /^projector aan/i.test(p.name || "");
 function running(s) {
   const find = id => (s.patterns || []).find(p => p.id === id) || {};
   const job = jobs(s)[0];
   if (job) {
     starting = null;
-    const p = find(job.pattern), title = `${p.name || job.group} ${Math.floor(100 * Math.min(1, progress(job)))}%`;
+    const p = find(job.pattern), title = booting(p) ? "Projector booten" : `${p.name || job.group} ${Math.floor(100 * Math.min(1, progress(job)))}%`;
     if (!p.waits || !job.duration) return title;
     // Na stap n wacht de app de som van de eerste n wachttijden af.
     const due = p.waits.slice(0, job.step + 1).reduce((a, b) => a + b, 0);
@@ -1067,7 +1068,7 @@ function running(s) {
     return `${title}\n${next ? next : "Klaar"} over ${left}s`;
   }
   return starting && Date.now() - starting.at < 8000 && find(starting.pattern).name
-    ? `${find(starting.pattern).name}\nStarten...` : "";
+    ? `${booting(find(starting.pattern)) ? "Projector booten" : find(starting.pattern).name}\nStarten...` : "";
 }
 // Het aftellen loopt elke seconde door, ook tussen twee meldingen van het toestel thuis.
 setInterval(() => {
