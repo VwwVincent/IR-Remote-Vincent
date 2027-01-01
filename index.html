@@ -163,7 +163,7 @@
   .lcd.home .intro{position:absolute;left:12px;right:12px;top:0;bottom:0;display:flex;align-items:center}
   .lcd.home .intro svg{width:100%;height:auto;max-width:none;aspect-ratio:155/27}
   #list.home .group button{white-space:nowrap}
-  :where(.rc,#list.home) button{position:relative}
+  :where(.rc,#list.home) button,#back{position:relative}
   button input.tick{position:absolute;left:0;top:0;width:100%;height:100%;margin:0;padding:0;border-radius:inherit;opacity:0}
   .lcd .status.off{color:#ff6b70}
   .lcd .status.warn{color:#f0b13c}
@@ -213,7 +213,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "5.7";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "5.8";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -1016,7 +1016,7 @@ addEventListener("hashchange", () => { if (location.hash.includes("k=")) { pendi
 function addTicks() {
   const list = $("list");
   if (!list.querySelectorAll) return;
-  list.querySelectorAll("button").forEach(b => {
+  [...list.querySelectorAll("button"), $("back")].forEach(b => {
     if (b.querySelector(".tick")) return;
     const t = element("input", "", "tick");
     t.type = "checkbox";
