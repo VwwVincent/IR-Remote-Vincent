@@ -156,6 +156,8 @@
   .lcd.home div.line svg{width:100%;height:100%;max-width:none}
   .lcd.home{position:relative}
   .lcd.home.starting div.line{visibility:hidden}
+  .lcd.home.reveal div.line{animation:reveal .55s step-end both}
+  @keyframes reveal{0%{opacity:.2}33%{opacity:.45}66%{opacity:.7}100%{opacity:1}}
   .lcd.home .intro{position:absolute;left:12px;right:12px;top:0;bottom:0;display:flex;align-items:center}
   .lcd.home .intro svg{width:100%;height:auto;max-width:none;aspect-ratio:155/27}
   #list.home .group button{white-space:nowrap}
@@ -203,7 +205,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "4.9";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "5.0";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -556,6 +558,7 @@ function frameIntro(screen) {
   introTimers.forEach(clearTimeout);
   const big = glyphs(logo(), "intro");
   screen.append(big);
+  screen.classList.remove("reveal");
   screen.classList.add("starting");
   const dots = [...big.querySelectorAll("rect[data-s]")], lit = [...big.querySelectorAll("rect.lit")];
   const later = (ms, run) => introTimers.push(setTimeout(run, ms));
@@ -572,7 +575,7 @@ function frameIntro(screen) {
     const step = n;
     later(time, () => fade(lit, step));
   }
-  later(time, () => endIntro(screen));
+  later(time, () => { endIntro(screen); screen.classList.add("reveal"); });   // de status komt in stapjes op
 }
 function frameRow(row, svg) {
   const width = row.text.length * 6 - 1;
