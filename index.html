@@ -175,13 +175,11 @@
   .lcd.home.starting div.line{visibility:hidden}
   .lcd.home.reveal div.line{animation:reveal .55s step-end both}
   @keyframes reveal{0%{opacity:.2}33%{opacity:.45}66%{opacity:.7}100%{opacity:1}}
-  .lcd.home .intro{position:absolute;inset:0;overflow:hidden;border-radius:inherit;
-    display:flex;align-items:center;justify-content:center}
-  /* Hetzelfde schrift als de gravure op de behuizing, groot en oplichtend. */
-  .lcd.home .intro span{white-space:nowrap;font:800 30px/1 -apple-system,system-ui,sans-serif;letter-spacing:5px;
-    padding-left:5px;text-shadow:0 0 6px #6fe6d088}
-  .lcd.home .intro.away span{animation:away .6s steps(12,end) both}
-  @keyframes away{to{transform:translateY(62px)}}
+  .lcd.home .intro{position:absolute;left:12px;right:12px;top:0;bottom:0;overflow:hidden;display:flex;align-items:center}
+  .lcd.home .intro svg{width:100%;height:auto;max-width:none;aspect-ratio:155/27}
+  /* Naar onder weg in sprongetjes van een puntjesrij, zoals zo'n scherm schuift. */
+  .lcd.home .intro.away svg{animation:away .6s steps(27,end) both}
+  @keyframes away{to{transform:translateY(170%)}}
   .lcd.home.off{background:#0d1011}
   .lcd.home.off .intro{visibility:hidden}
   #list.home .group button{white-space:nowrap}
@@ -238,7 +236,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "6.6";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "6.7";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -504,12 +502,44 @@ function endIntro(screen) {
   if (big) big.remove();
   screen.classList.remove("starting", "off");
 }
+// De naam in het schrift van de gravure, omgezet naar de puntjes van het schermpje.
+function logo() {
+  const width = 155, height = 27, canvas = document.createElement("canvas");
+  canvas.width = width * 8;
+  canvas.height = height * 8;
+  const pen = canvas.getContext("2d");
+  pen.scale(8, 8);
+  pen.font = "800 20px -apple-system,system-ui,sans-serif";
+  pen.textBaseline = "alphabetic";
+  const letters = [..."VIVA LABS"], gap = 3.4;
+  const wide = letters.map(c => pen.measureText(c).width);
+  const total = wide.reduce((a, b) => a + b + gap, -gap), fit = Math.min(1, (width - 6) / total);
+  let x = (width - total * fit) / 2;
+  letters.forEach((c, i) => {
+    pen.save();
+    pen.translate(x, 20.5);
+    pen.scale(fit, 1);
+    pen.fillText(c, 0, 0);
+    pen.restore();
+    x += (wide[i] + gap) * fit;
+  });
+  const ink = pen.getImageData(0, 0, width * 8, height * 8).data;
+  let dots = "";
+  for (let row = 0; row < height; row++)
+    for (let col = 0; col < width; col++) {
+      let hit = 0;
+      for (let y = 0; y < 8; y++)
+        for (let px = 0; px < 8; px++) hit += ink[((row * 8 + y) * width * 8 + col * 8 + px) * 4 + 3] / 255;
+      const on = hit / 64 >= .5;
+      dots += `<rect x="${col}" y="${row}" width=".84" height=".84" fill-opacity="${on ? 1 : .06}"/>`;
+    }
+  return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Viva Labs">${dots}</svg>`;
+}
 function frameIntro(screen) {
   if (intro < 0) return endIntro(screen);
   if (screen.querySelector(".intro")) return;
   introTimers.forEach(clearTimeout);
-  const big = element("div", "", "intro");
-  big.append(element("span", "VIVA LABS"));
+  const big = glyphs(logo(), "intro");
   screen.append(big);
   screen.classList.remove("reveal");
   screen.classList.add("starting", "off");
