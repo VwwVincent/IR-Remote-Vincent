@@ -92,6 +92,27 @@
   #list.home .group button:active{transform:translateY(5px);filter:brightness(1.3);
     box-shadow:inset 0 3px 8px #000a,0 1px 0 #0a0b0f}
   .rc .small{white-space:pre-line}
+  #back{flex:0 0 40px;width:40px;height:40px;margin:0 8px 0 -8px;padding:0 0 4px;background:none;font-size:38px;font-weight:300;line-height:1}
+  #title{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body.sub h1{font-size:24px}
+  body.sub #state{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body.sub #state span{margin-right:8px;font-size:14px}
+  body.sub #state div{display:inline}
+  .rc svg{display:block;margin:0 auto 2px;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;
+    stroke-linecap:round;stroke-linejoin:round}
+  .rc .small{font-size:11px;letter-spacing:.5px}
+  /* airco: compact genoeg om zonder scrollen te passen */
+  .rc.airco{padding:12px 14px 20px;border-radius:40px}
+  .rc.airco .emitter{margin-bottom:10px}
+  .rc.airco .lcd{padding:6px 14px 10px}
+  .rc.airco .lcd strong{font-size:46px}
+  .rc.airco .temp{margin-top:14px}
+  .rc.airco .round{width:52px;height:52px}
+  .rc.airco .label{margin:12px 0 6px}
+  .rc.airco .chips{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin:0}
+  .rc.airco .chips button{padding:12px 0;font-size:10.5px;letter-spacing:-.3px;border-radius:12px;overflow:hidden}
+  .rc .pair{display:flex;gap:10px;margin-top:16px}
+  .rc .pair button{margin:0;padding:14px 6px}
   .lcd{border-radius:18px;padding:12px 16px;text-align:center;color:#0d2a2c;
     background:linear-gradient(#b8f1e4,#7fd3c6);box-shadow:inset 0 4px 12px #0007,0 0 22px #6fe6d044,0 0 0 5px #12141b}
   .lcd small{display:block;font-size:12px;opacity:.7}
@@ -105,9 +126,11 @@
 </head>
 <body>
 <main>
-  <header><h1>IR-Remote</h1><button id="burger" aria-label="Menu">☰</button></header>
+  <header><button id="back" aria-label="Terug" hidden>‹</button><h1 id="title">IR-Remote</h1><button id="burger" aria-label="Menu">☰</button></header>
   <div id="state" class="muted"></div>
   <div id="menu" class="card" hidden>
+    <button id="actProjector" class="soft" hidden>Handelingen projector</button>
+    <button id="actAirco" class="soft" hidden>Handelingen airco</button>
     <button id="links" class="soft" hidden>Siri-links</button>
     <button id="check" class="soft">Controleer op updates</button>
     <button id="signin" class="soft" hidden>Aanmelden</button>
@@ -126,7 +149,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "2.7";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "2.8";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -154,10 +177,14 @@ function aircoCard(s, online) {
   const temp = element("div", "", "temp");
   temp.append(button("−", "round", () => pick.temp = Math.max(16, pick.temp - 1)),
     button("+", "round", () => pick.temp = Math.min(30, pick.temp + 1)));
-  const apply = button("▶ Aan / toepassen", "blue", () => { flash(); send({action: "airco", on: true, ...pick}); });
+  const apply = button("▶ Aan", "blue", () => { flash(); send({action: "airco", on: true, ...pick}); });
   const off = button("⏻ Uit", "red", () => { flash(); send({action: "airco", on: false, ...pick}); });
   apply.disabled = off.disabled = !online || blocked(s, "Airco");
-  return shell(lcd, temp, ...choice("Stand", MODES, "mode"), ...choice("Ventilator", FANS, "fan"), apply, off);
+  const pair = element("div", "", "pair");
+  pair.append(apply, off);
+  const body = shell(lcd, temp, ...choice("Stand", MODES, "mode"), ...choice("Ventilator", FANS, "fan"), pair);
+  body.className = "rc airco";
+  return body;
 }
 
 // De behuizing, met bovenaan het infraroodvenster dat oplicht bij het verzenden.
@@ -328,19 +355,17 @@ function power(s, group, all, online) {
 }
 
 // Afstandsbediening van de projector: pijltjes, OK en back.
-let actions = false, programming = false, powerAt = 0;
+let actions = false, powerAt = 0;
 
 function remotePad(s, online) {
   const known = ((s.keys || {}).Projector) || [];
   const key = (name, label, cls, place) => {
-    const waiting = s.learning === "Projector/" + name;
-    const b = element("button", label, [cls, known.includes(name) ? "" : "empty", waiting ? "waiting" : ""].filter(Boolean).join(" "));
+    const b = element("button", label, [cls, known.includes(name) ? "" : "empty"].filter(Boolean).join(" "));
     if (place) b.style.gridArea = place;
     b.setAttribute("aria-label", name);
     b.disabled = !online || !s.keys;
     b.onclick = () => {
-      if (programming) send({action: "learnkey", group: "Projector", key: name});
-      else if (known.includes(name)) {
+      if (known.includes(name)) {
         // Enkel de toets zelf; het startscherm onthoudt wel dat de projector nu omgeschakeld is.
         if (name === "power" && Date.now() - powerAt > 15000) {
           powerAt = Date.now(); localStorage.projectorOn = projectorOn(s) ? "0" : "1"; drawn = "";
@@ -348,7 +373,7 @@ function remotePad(s, online) {
         flash();
         send({action: "key", group: "Projector", key: name});
       }
-      else notice("Deze knop is nog niet geprogrammeerd. Tik eerst op Knoppen programmeren.");
+      else notice("Deze knop is nog niet geprogrammeerd.");
     };
     return b;
   };
@@ -356,33 +381,47 @@ function remotePad(s, online) {
   top.append(key("power", "⏻", "round red"));        // alleen aan/uit, zonder de opstarthandeling
   pad.append(key("up", "▲", "", "1 / 2"), key("left", "◀", "", "2 / 1"), key("ok", "OK", "ok", "2 / 2"),
     key("right", "▶", "", "2 / 3"), key("down", "▼", "", "3 / 2"));
-  bottom.append(key("back", "↩\nBack", "round small"), key("home", "⌂\nHome", "round small"));
+  const icon = (name, path, text) => {
+    const b = key(name, "", "round small");
+    b.innerHTML = `<svg viewBox="0 0 24 24"><path d="${path}"/></svg>${text}`;
+    return b;
+  };
+  bottom.append(icon("back", "M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6", "BACK"),
+    icon("home", "M3 11.5 12 4l9 7.5M6 10v10h12V10", "HOME"));
   return shell(top, pad, bottom);
 }
 
 function remote(s, all, online) {
-  const parts = [];
-  if (openGroup === "Airco") parts.push(aircoCard(s, online));
-  else {
-    const card = element("div");
-    card.append(remotePad(s, online));
-    if (!s.keys) card.append(element("div", "Installeer app-versie 2.1 om deze knoppen te gebruiken.", "muted"));
-    else {
-      if (programming) card.append(element("div",
-        "Tik op een knop en druk daarna kort op dezelfde toets van de echte afstandsbediening, vlak bij de dongle.", "muted"));
-      const toggle = element("button", programming ? "✓ Klaar met programmeren" : "Knoppen programmeren", "soft");
-      toggle.onclick = () => {
-        if (programming && s.learning) send({action: "learnstop"});
-        programming = !programming; notice(""); draw();
-      };
-      card.append(toggle);
-    }
-    parts.push(card);
-  }
-  const more = element("button", "Handelingen  ›", "soft");
-  more.onclick = () => { actions = true; notice(""); draw(); };
-  parts.push(more);
+  if (openGroup === "Airco") return [aircoCard(s, online)];
+  const parts = [remotePad(s, online)];
+  if (!s.keys) parts.push(element("div", "Installeer app-versie 2.2 om deze knoppen te gebruiken.", "muted"));
   return parts;
+}
+
+// Titel en pijltje terug; op een afstandsbediening mag niets scrollen.
+function header() {
+  const links = draft === true, sub = !!openGroup || links;
+  const name = links ? "Siri-links" : openGroup ? openGroup : "IR-Remote";
+  $("back").hidden = !sub;
+  $("title").textContent = name;
+  if (document.body) document.body.className = sub ? "sub" : "";
+}
+function fit() {
+  const body = document.querySelector && document.querySelector(".rc");
+  if (!body) return;
+  body.style.transform = body.style.marginBottom = "";
+  const room = innerHeight - body.getBoundingClientRect().top - 24 - (parseFloat(getComputedStyle(document.body).paddingBottom) - 24);
+  const k = Math.min(1, room / body.offsetHeight);
+  if (k < 1) {
+    body.style.transformOrigin = "top center";
+    body.style.transform = `scale(${k})`;
+    body.style.marginBottom = -body.offsetHeight * (1 - k) + "px";
+  }
+}
+function goBack() {
+  if (draft) draft = null;
+  else { openGroup = null; actions = false; }
+  drawn = ""; notice(""); draw();
 }
 
 // Lopende opdrachten; een oudere app kent er maar één tegelijk.
@@ -547,13 +586,31 @@ async function showLinks() {
     add("Airco uit", "airco=uit");
     add("Airco op … graden", "airco=aan&temp=");     // de opdracht plakt het getal erachter
   }
-  const back = element("button", "Terug");
-  back.onclick = () => { draft = null; drawn = ""; notice(""); draw(); };
-  card.append(back);
   $("list").replaceChildren(card);
+  header();
 }
 $("links").onclick = () => { $("menu").hidden = true; $("list").className = ""; showLinks(); };
 addEventListener("touchstart", () => {}, {passive: true});   // anders toont iOS :active niet
+$("back").onclick = goBack;
+// Handelingen staan in het menu.
+for (const group of ["Projector", "Airco"]) $("act" + group).onclick = () => {
+  $("menu").hidden = true; draft = null; openGroup = group; actions = true; drawn = ""; notice(""); draw(); scrollTo(0, 0);
+};
+// Vegen vanaf de linkerrand gaat terug, zoals op de iPhone.
+let swipe = null;
+addEventListener("touchstart", e => {
+  const t = e.touches && e.touches[0];
+  swipe = t && t.clientX < 45 ? [t.clientX, t.clientY] : null;
+}, {passive: true});
+addEventListener("touchend", e => {
+  const t = e.changedTouches && e.changedTouches[0];
+  if (swipe && t && t.clientX - swipe[0] > 70 && Math.abs(t.clientY - swipe[1]) < 60 && (openGroup || draft)) goBack();
+  swipe = null;
+}, {passive: true});
+addEventListener("touchmove", e => {
+  if (openGroup && !actions && $("menu").hidden && document.querySelector(".rc")) e.preventDefault();
+}, {passive: false});
+addEventListener("resize", () => fit());
 $("burger").onclick = () => $("menu").hidden = !$("menu").hidden;
 $("signin").onclick = () => { $("menu").hidden = true; $("email").focus(); };
 addEventListener("hashchange", () => { if (location.hash.includes("k=")) { pending = location.hash.slice(1); refresh(); } });
@@ -569,7 +626,8 @@ function draw() {
     }
   }
   if (draft) return;                   // niet hertekenen terwijl je typt
-  const key = JSON.stringify([localStorage.projectorOn, openGroup, actions, programming, s && s.keys, s && s.learning, pick, s && s.airco, online, s && s.patterns, jobs(s).map(j => [j.group, j.pattern, j.step])]);
+  header();
+  const key = JSON.stringify([localStorage.projectorOn, openGroup, actions, s && s.keys, pick, s && s.airco, online, s && s.patterns, jobs(s).map(j => [j.group, j.pattern, j.step])]);
   if (key === drawn) return;           // niet hertekenen als er niets veranderde
   drawn = key;
   const open = [...document.querySelectorAll("details")].map(d => d.open);
@@ -578,7 +636,7 @@ function draw() {
   const groups = [...new Set([...all.map(groupOf), ...(s && s.airco ? ["Airco"] : [])])]
     .sort((a, b) => rank(a) - rank(b));
   if (!groups.includes(openGroup)) openGroup = null;
-  const open_ = g => () => { openGroup = g; actions = programming = false; notice(""); draw(); };
+  const open_ = g => () => { openGroup = g; actions = false; notice(""); draw(); };
   $("list").className = openGroup ? "" : "home";
   if (!openGroup) {
     $("list").replaceChildren(...groups.map(g => {
@@ -597,14 +655,14 @@ function draw() {
     return;
   }
   const hasRemote = openGroup === "Projector" || (openGroup === "Airco" && s.airco);
-  const back = element("button", "‹  Terug", "soft");
-  back.onclick = hasRemote && actions ? () => { actions = false; draw(); } : open_(null);
   if (hasRemote && !actions) {
-    $("list").replaceChildren(back, element("h2", openGroup), ...remote(s, all, online));
+    $("list").replaceChildren(...remote(s, all, online));
+    scrollTo(0, 0);
+    fit();
     return;
   }
   const mine_ = all.filter(p => groupOf(p) === openGroup);
-  $("list").replaceChildren(back, element("h2", hasRemote ? openGroup + ": handelingen" : openGroup),
+  $("list").replaceChildren(...(hasRemote ? [element("h2", "Handelingen")] : []),
     ...(mine_.length ? [] : [element("div", "Nog geen handelingen. Maak ze in de app.", "muted")]), ...mine_.map((p, n) => {
     const card = element("div", "", "card"), mine = jobs(s).find(j => j.pattern === p.id);
     card.append(element("b", p.short || p.name));
@@ -654,6 +712,7 @@ function show() {
   $("logout").hidden = !inside;
   $("signin").hidden = inside || !ready;
   $("links").hidden = !inside;
+  $("actProjector").hidden = $("actAirco").hidden = !inside;
   if (pending && !inside) notice("Meld eerst aan, daarna wordt de opdracht uitgevoerd.");
   if (!ready) $("state").textContent = "Vul eerst config.js in.";
   if (!inside) { $("list").replaceChildren(); drawn = ""; draft = null; }
