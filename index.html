@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <style>
   *{touch-action:manipulation}   /* geen zoom bij dubbeltikken */
-  button,.row,summary{-webkit-user-select:none;user-select:none}
+  button,.row,summary{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
   body{margin:0;background:#11131a;color:#fff;font:17px -apple-system,system-ui,sans-serif;
     padding:calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 24px)}
   main{max-width:480px;margin:auto}
@@ -51,15 +51,54 @@
   #list.home{position:fixed;left:16px;right:16px;max-width:480px;margin:auto;
     bottom:calc(env(safe-area-inset-bottom) + 16px)}
   #fx{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:5}
-  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
   .chips button{flex:1 0 28%;width:auto;margin:0;padding:12px 6px;font-size:15px}
-  .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:300px;margin:18px auto}
-  .pad button{height:84px;margin:0;font-size:28px;background:#2a3040}
-  .pad button.small{font-size:18px}
-  .pad button.ok{background:#4f6bff;border-radius:50%;font-size:22px}
-  .pad button.empty{background:transparent;border:2px dashed #4a5370;color:#9aa3b8}
-  .pad button.waiting{background:#b7791f;color:#fff;animation:pulse 1s ease-in-out infinite alternate}
-  .pad button:active{filter:brightness(1.7)}
+  /* afstandsbediening */
+  .rc{max-width:320px;margin:6px auto 0;padding:14px 22px 30px;border-radius:52px 52px 64px 64px;
+    background:linear-gradient(105deg,#14161c 0%,#3a4050 14%,#2a2f3c 45%,#232733 80%,#101217 100%);
+    box-shadow:inset 0 2px 1px #ffffff40,inset 0 -6px 10px #0009,0 22px 34px #000b,0 4px 0 #0b0c10}
+  .emitter{width:96px;height:16px;margin:0 auto 14px;border-radius:10px;background:linear-gradient(#050507,#241418);
+    box-shadow:inset 0 2px 4px #000,0 1px 0 #ffffff25;display:flex;justify-content:center;align-items:center}
+  .emitter i{width:8px;height:8px;border-radius:50%;background:#4a1418}
+  .emitter.on i{background:#ff4a50;box-shadow:0 0 10px 4px #ff3b41cc,0 0 26px 10px #ff3b4166}
+  .rc button,.rc .chips button{border-radius:18px;background:linear-gradient(#454c61,#272c3a);
+    box-shadow:inset 0 1px 0 #ffffff38,0 5px 0 #0d0f14,0 8px 12px #0009;transition:transform .07s,box-shadow .07s}
+  .rc button:active,.rc .chips button:active{transform:translateY(4px);
+    box-shadow:inset 0 2px 6px #000a,0 1px 0 #0d0f14,0 2px 4px #0009;filter:brightness(1.35)}
+  .rc .round{width:64px;height:64px;border-radius:50%;margin:0;padding:0;font-size:24px}
+  .rc .keys{display:flex;justify-content:space-between;align-items:center;margin:0 6px}
+  .rc .keys.end{justify-content:flex-end}
+  .rc .small{font-size:14px;line-height:1.15}
+  .rc button.red,.rc .chips button.red{background:linear-gradient(#ff6b70,#b92c33)}
+  .rc button.blue,.rc .chips button.blue{background:linear-gradient(#7189ff,#3547c4)}
+  .dpad{display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);width:248px;height:248px;margin:16px auto 20px;
+    border-radius:50%;padding:10px;box-sizing:border-box;background:radial-gradient(circle at 50% 30%,#3d4457,#1b1f2a 70%);
+    box-shadow:inset 0 1px 0 #ffffff35,inset 0 -3px 8px #000a,0 10px 18px #000a,0 0 0 5px #151821}
+  .dpad button{margin:0;padding:0;width:100%;height:100%;font-size:24px;background:none;box-shadow:none;border-radius:24px}
+  .dpad button:active{transform:scale(.9);background:#ffffff14;box-shadow:inset 0 3px 8px #000a}
+  .dpad button.ok{border-radius:50%;font-size:22px;background:radial-gradient(circle at 40% 30%,#8ea2ff,#3a4ccc 75%);
+    box-shadow:inset 0 2px 2px #ffffff55,0 5px 0 #1b2470,0 9px 14px #000b}
+  .dpad button.ok:active{transform:translateY(4px);box-shadow:inset 0 3px 8px #000a,0 1px 0 #1b2470}
+  .rc button.empty{color:#6d7590;outline:2px dashed #59627f;outline-offset:-6px}
+  .rc button.waiting,.dpad button.waiting{background:#c9831f;color:#fff;animation:pulse .7s ease-in-out infinite alternate}
+  #list.home .group{margin-top:16px;gap:12px}
+  #list.home .group button{height:68px;margin:0;border-radius:24px;font-size:19px;font-weight:600;letter-spacing:.5px;
+    background:linear-gradient(#485066,#262b38 60%,#1f232e);
+    box-shadow:inset 0 1px 0 #ffffff40,inset 0 -3px 6px #0006,0 6px 0 #0a0b0f,0 12px 18px #000a;
+    transition:transform .07s,box-shadow .07s}
+  #list.home .group button.power{flex:0 0 68px;border-radius:50%;font-size:28px;color:#ff8085}
+  #list.home .group button.power.on{color:#fff;background:radial-gradient(circle at 40% 28%,#5fe0a8,#1d7a57 75%);
+    box-shadow:inset 0 2px 2px #ffffff55,0 6px 0 #0d3d2b,0 0 22px #35c98b88}
+  #list.home .group button:active{transform:translateY(5px);filter:brightness(1.3);
+    box-shadow:inset 0 3px 8px #000a,0 1px 0 #0a0b0f}
+  .rc .small{white-space:pre-line}
+  .lcd{border-radius:18px;padding:12px 16px;text-align:center;color:#0d2a2c;
+    background:linear-gradient(#b8f1e4,#7fd3c6);box-shadow:inset 0 4px 12px #0007,0 0 22px #6fe6d044,0 0 0 5px #12141b}
+  .lcd small{display:block;font-size:12px;opacity:.7}
+  .lcd strong{display:block;font-size:62px;line-height:1.1;font-variant-numeric:tabular-nums}
+  .lcd div{display:flex;justify-content:space-between;font-size:14px;font-weight:600}
+  .rc .label{margin:14px 0 8px;text-align:center;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#8992ad}
+  .rc .temp{display:flex;justify-content:center;gap:34px;margin-top:20px}
   @keyframes pulse{to{opacity:.45}}
   [hidden]{display:none}
 </style>
@@ -87,7 +126,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "2.6";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "2.7";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -97,7 +136,6 @@ const describe = a => a.on ? `${a.temp}°, ${MODES[a.mode].toLowerCase()}, venti
 
 function aircoCard(s, online) {
   if (!pick) pick = {temp: s.airco.temp, mode: s.airco.mode, fan: s.airco.fan};
-  const card = element("div", "", "card");
   const button = (text, cls, action) => {
     const b = element("button", text, cls);
     b.onclick = () => { action(); draw(); };
@@ -106,20 +144,35 @@ function aircoCard(s, online) {
   // Alle standen naast elkaar, zodat je er rechtstreeks op tikt.
   const choice = (title, names, field) => {
     const chips = element("div", "", "chips");
-    chips.append(...names.map((n, i) => button(n, pick[field] === i ? "" : "soft", () => pick[field] = i)));
-    return [element("div", title, "muted"), chips];
+    chips.append(...names.map((n, i) => button(n, pick[field] === i ? "blue" : "", () => pick[field] = i)));
+    return [element("div", title, "label"), chips];
   };
-  const row = element("div", "", "row");
-  row.append(button("−", "soft", () => pick.temp = Math.max(16, pick.temp - 1)),
-    element("strong", pick.temp + "°"),
-    button("+", "soft", () => pick.temp = Math.min(30, pick.temp + 1)));
-  const apply = button("▶ Aan / toepassen", "", () => send({action: "airco", on: true, ...pick}));
-  const off = button("■ Uit", "stop", () => send({action: "airco", on: false, ...pick}));
+  const lcd = element("div", "", "lcd"), info = element("div");
+  info.append(element("span", ["🔁", "❄️", "💧", "🌀", "☀️"][pick.mode] + " " + MODES[pick.mode]),
+    element("span", "Ventilator " + FANS[pick.fan].toLowerCase()));
+  lcd.append(element("small", "Laatst verzonden: " + describe(s.airco)), element("strong", pick.temp + "°"), info);
+  const temp = element("div", "", "temp");
+  temp.append(button("−", "round", () => pick.temp = Math.max(16, pick.temp - 1)),
+    button("+", "round", () => pick.temp = Math.min(30, pick.temp + 1)));
+  const apply = button("▶ Aan / toepassen", "blue", () => { flash(); send({action: "airco", on: true, ...pick}); });
+  const off = button("⏻ Uit", "red", () => { flash(); send({action: "airco", on: false, ...pick}); });
   apply.disabled = off.disabled = !online || blocked(s, "Airco");
-  card.append(element("div", "Laatst verzonden: " + describe(s.airco), "muted"), row,
-    ...choice("Stand", MODES, "mode"), ...choice("Ventilator", FANS, "fan"),
-    apply, off);
-  return card;
+  return shell(lcd, temp, ...choice("Stand", MODES, "mode"), ...choice("Ventilator", FANS, "fan"), apply, off);
+}
+
+// De behuizing, met bovenaan het infraroodvenster dat oplicht bij het verzenden.
+function shell(...children) {
+  const body = element("div", "", "rc"), emitter = element("div", "", "emitter");
+  emitter.id = "emitter";
+  emitter.append(element("i"));
+  body.append(emitter, ...children);
+  return body;
+}
+function flash() {
+  const e = $("emitter");
+  if (!e || !e.classList) return;
+  e.classList.add("on");
+  setTimeout(() => e.classList.remove("on"), 450);
 }
 
 // Een oudere app stuurt nog geen groep mee: dan leiden we die uit de naam af.
@@ -149,6 +202,7 @@ async function db(path, method = "GET", body) {
 
 async function send(command) {
   if (command.action === "play" || command.action === "airco") animate();
+  if (command.action === "key") animate(true);
   if (command.action !== "key") {                 // bij losse toetsen blijft de status staan
     sentAt = Date.now();
     $("state").textContent = "Verzonden, even wachten…";
@@ -159,7 +213,7 @@ async function send(command) {
 
 // Bij elke verzending rolt een golf van onderen naar boven: eerst blauw (wifi), dan rood (infrarood).
 let fxRun = 0;
-function animate() {
+function animate(short) {
   const canvas = $("fx");
   if (!canvas.getContext) return;
   const run = ++fxRun, w = innerWidth, h = innerHeight, dpr = devicePixelRatio || 1;
@@ -171,7 +225,7 @@ function animate() {
   // De golf start net boven de knoppen op het startscherm, anders onderaan.
   const list = $("list");
   const base = list.className === "home" ? list.getBoundingClientRect().top - 6 : h - 20;
-  const WAVES = 5, GAP = 190, LIFE = 1800, DOTS = 46;
+  const WAVES = short ? 3 : 5, GAP = short ? 130 : 190, LIFE = short ? 1100 : 1800, DOTS = short ? 20 : 46;
   const dots = Array.from({length: DOTS}, () => ({x: Math.random(), delay: Math.random() * 900,
     speed: .6 + Math.random() * .6, size: 1 + Math.random() * 2.5, phase: Math.random() * 7}));
   const hue = p => p < .35 ? 228 : p > .7 ? 356 : 228 + (p - .35) / .35 * 128;   // blauw -> paars -> rood
@@ -254,48 +308,63 @@ function power(s, group, all, online) {
   b.setAttribute("aria-label", group + (on ? " uitzetten" : " aanzetten"));
   b.disabled = !online || blocked(s, group);
   b.onclick = action;
+  if (group === "Projector") {
+    let timer, held = false;
+    b.onpointerdown = () => {
+      held = false;
+      timer = setTimeout(() => {
+        held = true;
+        localStorage.projectorOn = on ? "0" : "1";
+        drawn = ""; draw();
+        notice("Aangepast: projector staat " + (on ? "uit" : "aan") + ". Er is niets verzonden.");
+        setTimeout(() => notice(""), 3000);
+      }, 700);
+    };
+    b.onpointerup = b.onpointerleave = b.onpointercancel = () => clearTimeout(timer);
+    b.onclick = () => { if (!held) action(); held = false; };
+    b.oncontextmenu = e => e.preventDefault();
+  }
   return b;
 }
 
 // Afstandsbediening van de projector: pijltjes, OK en back.
-let actions = false, programming = false;
+let actions = false, programming = false, powerAt = 0;
 
 function remotePad(s, online) {
   const known = ((s.keys || {}).Projector) || [];
-  const pad = element("div", "", "pad");
-  const key = (name, label, place, cls) => {
+  const key = (name, label, cls, place) => {
     const waiting = s.learning === "Projector/" + name;
     const b = element("button", label, [cls, known.includes(name) ? "" : "empty", waiting ? "waiting" : ""].filter(Boolean).join(" "));
-    b.style.gridArea = place;
+    if (place) b.style.gridArea = place;
     b.setAttribute("aria-label", name);
     b.disabled = !online || !s.keys;
     b.onclick = () => {
       if (programming) send({action: "learnkey", group: "Projector", key: name});
       else if (known.includes(name)) {
         // Enkel de toets zelf; het startscherm onthoudt wel dat de projector nu omgeschakeld is.
-        if (name === "power") { localStorage.projectorOn = projectorOn(s) ? "0" : "1"; drawn = ""; }
+        if (name === "power" && Date.now() - powerAt > 15000) {
+          powerAt = Date.now(); localStorage.projectorOn = projectorOn(s) ? "0" : "1"; drawn = "";
+        }
+        flash();
         send({action: "key", group: "Projector", key: name});
       }
       else notice("Deze knop is nog niet geprogrammeerd. Tik eerst op Knoppen programmeren.");
     };
-    pad.append(b);
+    return b;
   };
-  key("up", "▲", "1 / 2");
-  key("left", "◀", "2 / 1");
-  key("ok", "OK", "2 / 2", "ok");
-  key("right", "▶", "2 / 3");
-  key("down", "▼", "3 / 2");
-  key("power", "⏻", "4 / 3");       // alleen aan/uit, zonder de opstarthandeling
-  key("back", "↩ Back", "4 / 1", "small");
-  key("home", "⌂ Home", "4 / 2", "small");
-  return pad;
+  const top = element("div", "", "keys end"), pad = element("div", "", "dpad"), bottom = element("div", "", "keys");
+  top.append(key("power", "⏻", "round red"));        // alleen aan/uit, zonder de opstarthandeling
+  pad.append(key("up", "▲", "", "1 / 2"), key("left", "◀", "", "2 / 1"), key("ok", "OK", "ok", "2 / 2"),
+    key("right", "▶", "", "2 / 3"), key("down", "▼", "", "3 / 2"));
+  bottom.append(key("back", "↩\nBack", "round small"), key("home", "⌂\nHome", "round small"));
+  return shell(top, pad, bottom);
 }
 
 function remote(s, all, online) {
   const parts = [];
   if (openGroup === "Airco") parts.push(aircoCard(s, online));
   else {
-    const card = element("div", "", "card");
+    const card = element("div");
     card.append(remotePad(s, online));
     if (!s.keys) card.append(element("div", "Installeer app-versie 2.1 om deze knoppen te gebruiken.", "muted"));
     else {
@@ -484,6 +553,7 @@ async function showLinks() {
   $("list").replaceChildren(card);
 }
 $("links").onclick = () => { $("menu").hidden = true; $("list").className = ""; showLinks(); };
+addEventListener("touchstart", () => {}, {passive: true});   // anders toont iOS :active niet
 $("burger").onclick = () => $("menu").hidden = !$("menu").hidden;
 $("signin").onclick = () => { $("menu").hidden = true; $("email").focus(); };
 addEventListener("hashchange", () => { if (location.hash.includes("k=")) { pending = location.hash.slice(1); refresh(); } });
@@ -499,7 +569,7 @@ function draw() {
     }
   }
   if (draft) return;                   // niet hertekenen terwijl je typt
-  const key = JSON.stringify([openGroup, actions, programming, s && s.keys, s && s.learning, pick, s && s.airco, online, s && s.patterns, jobs(s).map(j => [j.group, j.pattern, j.step])]);
+  const key = JSON.stringify([localStorage.projectorOn, openGroup, actions, programming, s && s.keys, s && s.learning, pick, s && s.airco, online, s && s.patterns, jobs(s).map(j => [j.group, j.pattern, j.step])]);
   if (key === drawn) return;           // niet hertekenen als er niets veranderde
   drawn = key;
   const open = [...document.querySelectorAll("details")].map(d => d.open);
