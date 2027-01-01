@@ -87,7 +87,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "2.4";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "2.5";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -280,6 +280,7 @@ function remotePad(s, online) {
   key("right", "▶", "2 / 3");
   key("down", "▼", "3 / 2");
   key("back", "↩ Back", "4 / 1", "small");
+  key("home", "⌂ Home", "4 / 2", "small");
   return pad;
 }
 
