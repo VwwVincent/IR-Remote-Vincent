@@ -135,16 +135,15 @@
   .rc.projector .small svg{width:19px;height:19px;margin-bottom:1px}
   .rc.projector .dpad{width:220px;height:220px;margin:0 auto 4px}
   .rc.projector .dpad button.ok{border-radius:50%}
-  /* tv: drie kolommen, een ruitvormig stuurkruis en twee lange wipknoppen */
+  /* tv: vier toetsen rond het stuurkruis, drie eronder en een brede volumebalk */
+  .rc.projector .zone>.source{right:0;top:0}
   .rc.tv .tvrow{display:grid;grid-template-columns:repeat(3,76px);justify-content:space-between;align-items:center;
-    margin:10px 6px 0}
-  .rc.tv .tvrow>button{width:76px;height:40px;margin:0;padding:0;border-radius:20px}
-  .rc.tv .tvrow>button.round{width:52px;height:52px;border-radius:50%;justify-self:center;font-size:22px}
-  .rc.tv .tvrow.bottom{align-items:start}
-  .rc.tv .rocker{display:flex;flex-direction:column;align-items:stretch;text-align:center}
-  .rc.tv .rocker button{width:76px;height:42px;margin:0;padding:0;font-size:22px;border-radius:20px 20px 6px 6px}
-  .rc.tv .rocker button:last-child{border-radius:6px 6px 20px 20px}
-  .rc.tv .rocker span{font-size:10px;letter-spacing:1px;color:#9aa2b8;padding:3px 0}
+    margin:16px 6px 0}
+  .rc.tv .tvrow>button{width:76px;height:48px;margin:0;padding:0;border-radius:24px}
+  .rc.tv .volume{display:flex;align-items:center;margin:18px 6px 2px;border-radius:32px;padding:4px;
+    background:#151821;box-shadow:inset 0 2px 6px #000a}
+  .rc.tv .volume button{flex:0 0 84px;height:56px;margin:0;padding:0;font-size:30px;border-radius:28px}
+  .rc.tv .volume span{flex:1;text-align:center;font-size:11px;letter-spacing:2px;color:#9aa2b8}
   .rc.tv .dpad{width:200px;height:200px}
   /* stuurkruis als ruit: een afgerond vierkant op zijn punt */
   .rc.projector .dpad{background:none;box-shadow:none;position:relative;isolation:isolate}
@@ -203,6 +202,7 @@
   html.eco :where(.card,button,input,select,.lcd,.emitter,.bar),html.eco #list.home,html.eco .rc{
     background:#000!important;color:#aeb6c8;box-shadow:inset 0 0 0 1px #3c4252!important;text-shadow:none;filter:none!important}
   html.eco .dpad{background:none!important;box-shadow:none!important}
+  html.eco .rc.tv .volume{background:none;box-shadow:none}
   html.eco .dpad button{box-shadow:none!important}
   html.eco .dpad::before{background:none!important;box-shadow:inset 0 0 0 1px #3c4252!important}
   html.eco .dpad button.ok,html.eco button.blue,html.eco #list.home .group button.power.on{
@@ -230,7 +230,7 @@
   html.contrast .lcd small{opacity:1}
   html.contrast .lcd svg{filter:none}
   html.contrast .lcd .status.off{color:#ff5c52}
-  html.contrast .muted,html.contrast .rc .label,html.contrast .rc.tv .rocker span,
+  html.contrast .muted,html.contrast .rc .label,html.contrast .rc.tv .volume span,
   html.contrast #list.home::after,html.contrast .rc::after{color:#fff;text-shadow:none}
   html.contrast #menu{box-shadow:inset 0 0 0 2px #fff,0 0 0 100vmax #000d!important}
   html:is(.eco,.contrast) #back,html:is(.eco,.contrast) button input.tick{box-shadow:none!important;background:none!important}
@@ -250,20 +250,18 @@
     html:has(#list.home,#list.remote) #back{flex:none;margin:0;width:48px;height:44px;background:#2a3040}
     html:has(#list.home,#list.remote) #list.home,html:has(#list.home,#list.remote) #list.remote{bottom:calc(env(safe-area-inset-bottom) + 8px)}
     html:has(#list.home,#list.remote) #menu{left:calc(env(safe-area-inset-left) + 170px);top:10px;max-height:calc(100dvh - 20px)}
-    /* tv liggend: een brede bediening uit een stuk: stuurkruis links, schermpje in het midden, volume en zender rechts */
+    /* tv liggend: een brede bediening uit een stuk: stuurkruis links, schermpje in het midden, volume rechts */
     html:has(.rc.tv) #list.remote{left:calc(env(safe-area-inset-left) + 162px);right:calc(env(safe-area-inset-right) + 12px);max-width:none}
     html:has(#list.remote) .rc.tv{display:grid;width:690px;max-width:none;box-sizing:border-box;margin:0 0 0 calc((100% - 690px) / 2);
-      grid-template-columns:230px 236px 172px;grid-template-rows:auto auto auto auto;column-gap:10px;justify-content:center;
+      grid-template-columns:230px 260px 110px;grid-template-rows:auto auto auto;column-gap:20px;justify-content:center;
       align-content:start;padding:12px 14px 20px;border-radius:110px 110px 130px 130px / 120px 120px 140px 140px}
     html:has(#list.remote) .rc.tv .emitter{grid-area:1/1/2/4}
-    html:has(#list.remote) .rc.tv .zone{grid-area:2/1/5/2;align-self:center;margin:0}
+    html:has(#list.remote) .rc.tv .zone{grid-area:2/1/4/2;align-self:center;margin:0}
     html:has(#list.remote) .rc.tv .lcd{grid-area:2/2;align-self:start}
-    html:has(#list.remote) .rc.tv .tvrow{grid-area:3/2;margin:14px 0 0;grid-template-columns:repeat(3,72px)}
-    html:has(#list.remote) .rc.tv .tvrow + .tvrow{grid-area:4/2;margin-top:12px}
-    html:has(#list.remote) .rc.tv .tvrow.bottom{grid-area:2/3/5/4;align-self:center;align-items:center;margin:0;grid-template-columns:repeat(3,52px)}
-    html:has(#list.remote) .rc.tv .rocker button{width:52px;height:82px;border-radius:24px 24px 8px 8px}
-    html:has(#list.remote) .rc.tv .rocker button:last-child{border-radius:8px 8px 24px 24px}
-    html:has(#list.remote) .rc.tv .tvrow.bottom>button{width:52px;height:52px;border-radius:50%}
+    html:has(#list.remote) .rc.tv .tvrow{grid-area:3/2;margin:18px 0 0;grid-template-columns:repeat(3,76px)}
+    html:has(#list.remote) .rc.tv .volume{grid-area:2/3/4/4;flex-direction:column-reverse;align-self:center;justify-self:center;margin:0;height:220px}
+    html:has(#list.remote) .rc.tv .volume button{flex:0 0 78px;width:64px}
+    html:has(#list.remote) .rc.tv .volume span{writing-mode:vertical-rl;transform:rotate(180deg);flex:1}
   }
   [hidden]{display:none}
 </style>
@@ -301,7 +299,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "9.1";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "9.2";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -830,6 +828,7 @@ function remotePad(s, online) {
   zone.append(pad, key("power", "⏻", "round red power"),    // alleen aan/uit, zonder de opstarthandeling
     icon("back", "M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6", "BACK"),
     icon("home", "M3 11.5 12 4l9 7.5M6 10v10h12V10", "HOME"));
+  if (tv) zone.append(icon("source", TVICONS.source, "BRON"));     // de vierde hoek
   const body = tv ? shell(lcd, zone, ...tvKeys(key)) : shell(lcd, zone);
   body.className = tv ? "rc projector tv" : "rc projector";
   return body;
@@ -854,11 +853,9 @@ function tvKeys(key) {
     r.append(...keys);
     return r;
   };
-  const rocker = (up, down, text) => row("rocker", key(up, "+", ""), element("span", text), key(down, "\u2212", ""));
   return [
-    row("tvrow", icon("menu", "MENU"), icon("source", "BRON"), icon("guide", "GIDS")),
-    row("tvrow", icon("rewind"), icon("play"), icon("ffwd")),
-    row("tvrow bottom", rocker("volup", "voldown", "VOL"), icon("pause"), rocker("chup", "chdown", "CH"))];
+    row("tvrow", icon("menu", "MENU"), icon("play"), icon("pause")),
+    row("volume", key("voldown", "\u2212", ""), element("span", "VOLUME"), key("volup", "+", ""))];
 }
 
 function remote(s, all, online) {
