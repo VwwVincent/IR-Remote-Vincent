@@ -299,7 +299,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "9.9";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "10.0";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -535,9 +535,23 @@ function power(s, group, all, online) {
   } else if (group === "Projector") {
     on = projectorOn(s);
     const word = on ? /\buit\b/i : /\baan\b/i;
-    const pattern = all.find(p => groupOf(p) === group && word.test(p.name));
-    if (!pattern) return null;
-    action = () => send({action: "play", pattern: pattern.id, step: -1});
+    // Na een andere naam mag de knop niet verdwijnen: dan het nummer van vroeger, anders de eerste (aan)
+    // of de tweede (uit) handeling van de projector.
+    const mine = all.filter(p => groupOf(p) === group), spot = on ? "powerUit" : "powerAan";
+    const named = mine.find(p => word.test(p.name));
+    if (named) localStorage[spot] = named.id;
+    const pattern = named || mine.find(p => String(p.id) === localStorage[spot]) || mine[on ? 1 : 0];
+    if (!mine.length) return null;
+    action = () => {
+      if (!pattern) {
+        notice(`Geef je handeling om uit te zetten een naam met "uit".`);
+        setTimeout(() => notice(""), 4000);
+        return;
+      }
+      send({action: "play", pattern: pattern.id, step: -1});
+      // Zonder "aan" of "uit" in de naam meldt het toestel de stand niet herkenbaar: zelf onthouden.
+      if (!named) { localStorage.projectorOn = on ? "0" : "1"; drawn = ""; draw(); }
+    };
   } else if (group === "TV") {
     on = false;                                  // de tv meldt niet of hij aan staat
     action = () => send({action: "key", group: "TV", key: "power"});
