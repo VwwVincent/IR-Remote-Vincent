@@ -197,16 +197,7 @@
   .rc .label{margin:14px 0 8px;text-align:center;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#8992ad}
   .rc .temp{display:flex;justify-content:center;gap:34px;margin-top:20px}
   @keyframes pulse{to{opacity:.45}}
-  /* Gsm gekanteld: de pagina draait terug, zodat ze rechtop lijkt te blijven. */
   html{background:#11131a}
-  html.cw,html.ccw{overflow:hidden;height:100%}
-  html.cw body,html.ccw body{position:fixed;left:0;top:0;width:100dvh;height:100dvw;box-sizing:border-box;
-    overflow-y:auto;transform-origin:0 0;
-    padding:calc(env(safe-area-inset-left) + 12px) 16px calc(env(safe-area-inset-right) + 12px)}
-  html.ccw body{transform:rotate(-90deg) translateX(-100%)}
-  html.cw body{transform:rotate(90deg) translateY(-100%)}
-  html.cw main,html.ccw main{min-height:0}
-  html.cw #list.home,html.cw #list.remote,html.ccw #list.home,html.ccw #list.remote{bottom:16px}
   /* Weergave "energie besparen": alles zwart, enkel fijne lijntjes, geen verloop of gloed. */
   html.eco,html.eco body{background:#000;color:#aeb6c8}
   html.eco :where(.card,button,input,select,.lcd,.emitter,.bar),html.eco #list.home,html.eco .rc{
@@ -248,7 +239,7 @@
   html.eco .rc button.empty{box-shadow:none!important}
   /* Startscherm en afstandsbedieningen: de pagina zelf kan nergens verschuiven, ook niet in de strook onderaan. */
   html:has(#list.home,#list.remote),html:has(#list.home,#list.remote) body{overflow:hidden;height:100%;overscroll-behavior:none}
-  html:has(#list.home,#list.remote):not(.cw,.ccw) body{position:fixed;left:0;top:0;width:100%;box-sizing:border-box}
+  html:has(#list.home,#list.remote) body{position:fixed;left:0;top:0;width:100%;box-sizing:border-box}
   html:has(#list.home,#list.remote):has(#menu[hidden]),
   html:has(#list.home,#list.remote):has(#menu[hidden]) *{touch-action:none}
   [hidden]{display:none}
@@ -287,7 +278,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "8.6";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "8.7";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -855,23 +846,10 @@ function remote(s, all, online) {
 }
 
 // Safari kan de stand niet vergrendelen, dus draaien we een liggende pagina zelf terug.
-let turn = 0;                                  // 0 = rechtop, -1 of 1 = teruggedraaid
-function orient() {
-  if (typeof matchMedia !== "function") return;
-  const flat = matchMedia("(orientation: landscape) and (pointer: coarse) and (max-height: 520px)").matches;
-  const angle = typeof window.orientation === "number" ? window.orientation : (screen.orientation || {}).angle;
-  turn = !flat ? 0 : angle === 90 ? -1 : 1;
-  document.documentElement.className = turn < 0 ? "ccw" : turn > 0 ? "cw" : "";
-}
-// Breedte, hoogte en posities zoals de (teruggedraaide) pagina ze ziet.
-const viewWidth = () => turn ? innerHeight : innerWidth;
-const viewHeight = () => turn ? innerWidth : innerHeight;
-function box(e) {
-  const r = e.getBoundingClientRect();
-  return !turn ? r : turn < 0 ? {top: r.left, bottom: r.right} : {top: innerWidth - r.right, bottom: innerWidth - r.left};
-}
-const point = t => !turn ? [t.clientX, t.clientY]
-  : turn < 0 ? [innerHeight - t.clientY, t.clientX] : [t.clientY, innerWidth - t.clientX];
+const viewWidth = () => innerWidth;
+const viewHeight = () => innerHeight;
+const box = e => e.getBoundingClientRect();
+const point = t => [t.clientX, t.clientY];
 
 // Titel en pijltje terug; op een afstandsbediening mag niets scrollen.
 function header() {
@@ -882,7 +860,8 @@ function header() {
   if (document.body) document.body.className = sub ? "sub" : "";
 }
 function fit() {
-  const body = document.querySelector && document.querySelector(".rc");
+  // Liggend is er weinig hoogte: ook het startscherm krimpt dan mee.
+  const body = document.querySelector && document.querySelector("#list.home, .rc");
   if (!body) return;
   body.style.transform = "";
   // Verkleinen als de bediening niet tussen de status en de onderrand past.
@@ -1108,10 +1087,9 @@ addEventListener("touchmove", e => {
   const fixed = openGroup ? !actions && document.querySelector(".rc") : $("list").className === "home";
   if (fixed && $("menu").hidden) e.preventDefault();
 }, {passive: false});
-const turned = () => { orient(); fit(); };
+const turned = () => fit();
 addEventListener("resize", turned);
 addEventListener("orientationchange", () => setTimeout(turned, 250));
-orient();
 $("burger").onclick = () => $("menu").hidden = !$("menu").hidden;
 // Naast het menu tikken sluit het, zonder dat de toets eronder reageert.
 document.addEventListener("click", e => {
@@ -1267,6 +1245,7 @@ function draw() {
     }));
     paintHome();
     addTicks();
+    fit();
     return;
   }
   const hasRemote = openGroup === "Projector" || openGroup === "TV" || (openGroup === "Airco" && s.airco);
