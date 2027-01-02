@@ -278,7 +278,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "8.7";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "8.8";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -862,14 +862,16 @@ function header() {
 function fit() {
   // Liggend is er weinig hoogte: ook het startscherm krimpt dan mee.
   const body = document.querySelector && document.querySelector("#list.home, .rc");
+  // "scale" staat los van "transform", zodat de draaianimatie de verkleining niet overschrijft.
+  if ($("list").style) $("list").style.scale = "";
   if (!body) return;
-  body.style.transform = "";
+  body.style.scale = "";
   // Verkleinen als de bediening niet tussen de status en de onderrand past.
   const room = box($("list")).bottom - box($("title")).bottom - 14;
   const k = Math.min(1, room / body.offsetHeight);
   if (k < 1) {
     body.style.transformOrigin = "bottom center";
-    body.style.transform = `scale(${k})`;
+    body.style.scale = String(k);
   }
 }
 // Van het startscherm naar een bediening en terug draaien ze als op een wiel, in de diepte.
