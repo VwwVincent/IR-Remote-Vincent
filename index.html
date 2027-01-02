@@ -271,8 +271,7 @@
   <header><button id="back" aria-label="Terug" hidden>‹</button><h1 id="title">Viva Home</h1><button id="burger" aria-label="Menu">☰</button></header>
   <div id="state" class="muted"></div>
   <div id="menu" class="card" hidden>
-    <button id="actProjector" class="soft" hidden>Handelingen projector</button>
-    <button id="actAirco" class="soft" hidden>Handelingen airco</button>
+    <button id="actions" class="soft" hidden>Handelingen</button>
     <button id="links" class="soft" hidden>Siri-links</button>
     <button id="arrival" class="soft" hidden>Thuiskomst</button>
     <button id="blasters" class="soft" hidden>Herkende zenders</button>
@@ -300,7 +299,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "9.8";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "9.9";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -788,6 +787,7 @@ if (typeof MutationObserver === "function")
 
 // Afstandsbediening van de projector: pijltjes, OK en back.
 let actions = false, powerAt = 0;
+const ACTIONS = "Handelingen";     // de pagina met alle handelingen van alle toestellen
 const lastKey = {};
 let pressed = null;
 const KEYNAMES = {up: "Omhoog", down: "Omlaag", left: "Links", right: "Rechts", ok: "OK",
@@ -1001,18 +1001,32 @@ function editor() {
     box.append(tools);
     card.append(box);
   });
-  const add = element("select");
-  add.append(element("option", "+ Stap toevoegen…"));
-  draft.keys.forEach(k => add.append(element("option", `${k.label} (${k.from})`)));
+  // Nieuwe stap: eerst de afstandsbediening kiezen, dan de knop.
+  const remotes = element("select"), add = element("select");
+  remotes.id = "stepRemote"; add.id = "stepKey";
+  draft.choices.forEach(([group]) => {
+    const o = element("option", group);
+    o.value = group;
+    remotes.append(o);
+  });
+  let list = [];
+  const fill = () => {
+    list = (draft.choices.find(([group]) => group === draft.remote) || draft.choices[0] || ["", []])[1];
+    add.replaceChildren(element("option", "+ Stap toevoegen…"), ...list.map(c => element("option", c.name)));
+  };
+  remotes.value = draft.remote;
+  remotes.onchange = () => { draft.remote = remotes.value; fill(); };
   add.onchange = () => {
-    const k = draft.keys[add.selectedIndex - 1];
-    if (k) draft.steps.push({p: k.p, i: k.i, label: k.label, wait: 2});
+    const c = list[add.selectedIndex - 1];
+    if (c) draft.steps.push({...c.step, wait: 2});
     redraw();
   };
-  card.append(add,
+  fill();
+  card.append(element("div", "Afstandsbediening voor een nieuwe stap", "muted part"), remotes);
+  card.append(add, ...(status.allkeys ? [] : [element("div", "Met app-versie 3.2 kan je hier alle knoppen kiezen.", "muted")]),
     button("Bewaar", "", () => {
       send({action: "save", pattern: draft.id, name: draft.name,
-        steps: draft.steps.map(({p, i, label, wait}) => ({p, i, label, wait}))});
+        steps: draft.steps.map(({p, i, key, group, airco, label, wait}) => ({p, i, key, group, airco, label, wait}))});
       close();
     }),
     button("Annuleer", "soft", close),
@@ -1024,11 +1038,39 @@ function editor() {
   return card;
 }
 
+// Alles wat je als stap kan kiezen, per toestel; dat van het patroon zelf staat eerst.
+function stepChoices(own, all) {
+  const known = status.allkeys ? status.keys || {} : {};
+  const order = Object.keys(KEYNAMES);
+  const groups = [...new Set([own, ...Object.keys(known), ...(status.allkeys ? ["Airco"] : []), ...all.map(groupOf)])];
+  return groups.map(group => {
+    const prefix = group === own ? "" : group + " ";
+    const list = [...(known[group] || [])].sort((a, b) => order.indexOf(a) - order.indexOf(b)).map(key =>
+      ({name: KEYNAMES[key] || key, step: {group, key, label: prefix + (KEYNAMES[key] || key)}}));
+    if (status.allkeys && group === "Airco") {
+      const airco = (label, on, mode = 0, temp = 20) => list.push({name: label.replace("Airco ", ""), step: {airco: {on, mode, temp, fan: 0}, label}});
+      airco("Airco uit", false);
+      [[1, "koelen"], [4, "verwarmen"]].forEach(([mode, word]) => {
+        for (let t = 16; t <= 30; t++) airco(`Airco ${word} ${t}°`, true, mode, t);
+      });
+      [[0, "auto"], [2, "drogen"], [3, "ventileren"]].forEach(([mode, word]) => airco("Airco " + word, true, mode));
+    }
+    // Daarbij de stappen die al in een patroon zitten (zelf aangeleerd), elk een keer.
+    const seen = new Set(list.map(c => c.name.toLowerCase()));
+    all.filter(q => groupOf(q) === group).forEach(q => (q.steps || []).forEach((label, i) => {
+      const name = group === "Airco" ? label.replace(/^Airco:? /, "") : label;
+      if (seen.has(name.toLowerCase())) return;
+      seen.add(name.toLowerCase());
+      list.push({name, step: {p: q.id, i, label: prefix && !label.startsWith(group) ? prefix + label : label}});
+    }));
+    return [group, list];
+  }).filter(([, list]) => list.length);
+}
+
 function edit(p, all) {
-  const same = all.filter(q => groupOf(q) === groupOf(p));
   draft = {id: p.id, name: p.name,
     steps: (p.steps || []).map((label, i) => ({p: p.id, i, label, wait: p.waits[i]})),
-    keys: same.flatMap(q => (q.steps || []).map((label, i) => ({p: q.id, i, label, from: q.short || q.name})))};
+    choices: stepChoices(groupOf(p), all), remote: groupOf(p)};
   $("list").replaceChildren(editor());
   scrollTo(0, 0);
 }
@@ -1220,8 +1262,8 @@ $("arrival").onclick = showArrival;
 addEventListener("touchstart", () => {}, {passive: true});   // anders toont iOS :active niet
 $("back").onclick = goBack;
 // Handelingen staan in het menu.
-for (const group of ["Projector", "Airco"]) $("act" + group).onclick = () => {
-  $("menu").hidden = true; draft = null; openGroup = group; actions = true; drawn = ""; notice(""); draw(); scrollTo(0, 0);
+$("actions").onclick = () => {
+  $("menu").hidden = true; draft = null; openGroup = ACTIONS; actions = true; drawn = ""; notice(""); draw(); scrollTo(0, 0);
 };
 // Vegen vanaf de linkerrand gaat terug, zoals op de iPhone.
 let swipe = null;
@@ -1384,7 +1426,7 @@ function draw() {
   const groups = [...new Set([...all.map(groupOf), ...(s && s.airco ? ["Airco"] : []),
     ...(s && s.keys && s.keys.TV ? ["TV"] : [])])]
     .sort((a, b) => rank(a) - rank(b));
-  if (!groups.includes(openGroup)) openGroup = null;
+  if (openGroup !== ACTIONS && !groups.includes(openGroup)) openGroup = null;
   const open_ = g => () => turnWheel(1, () => { openGroup = g; actions = false; notice(""); draw(); });
   $("list").className = openGroup ? "" : "home";
   if (!openGroup) {
@@ -1420,10 +1462,12 @@ function draw() {
     fit();
     return;
   }
-  const mine_ = all.filter(p => groupOf(p) === openGroup);
+  const every = openGroup === ACTIONS;
+  const mine_ = every ? [...all].sort((a, b) => rank(groupOf(a)) - rank(groupOf(b))) : all.filter(p => groupOf(p) === openGroup);
   $("list").replaceChildren(...(hasRemote ? [element("h2", "Handelingen")] : []),
     ...(mine_.length ? [] : [element("div", "Nog geen handelingen. Maak ze in de app.", "muted")]), ...mine_.map((p, n) => {
     const card = element("div", "", "card"), mine = jobs(s).find(j => j.pattern === p.id);
+    if (every) card.append(element("div", groupOf(p), "muted"));        // bij welk toestel hij hoort
     card.append(element("b", p.short || p.name));
     if (p.time >= 0) card.append(element("div",
       "Timer om " + String(Math.floor(p.time / 60)).padStart(2, "0") + ":" + String(p.time % 60).padStart(2, "0"), "muted"));
@@ -1435,7 +1479,7 @@ function draw() {
       card.append(bar, stop);
     } else {
       const start = element("button", "▶ Start");
-      start.disabled = !online || blocked(s, openGroup);
+      start.disabled = !online || blocked(s, groupOf(p));
       start.onclick = () => confirm(p.name + " starten?") && send({action: "play", pattern: p.id, step: -1});
       card.append(start);
       const details = element("details");
@@ -1443,7 +1487,7 @@ function draw() {
       details.append(element("summary", "Eén stap uitvoeren"));
       (p.steps || []).forEach((label, i) => {
         const b = element("button", `${i + 1}. ${label}`, "soft");
-        b.disabled = !online || blocked(s, openGroup);
+        b.disabled = !online || blocked(s, groupOf(p));
         b.onclick = () => send({action: "play", pattern: p.id, step: i});
         details.append(b);
       });
@@ -1481,7 +1525,7 @@ function show() {
   $("links").hidden = !inside;
   $("blasters").hidden = $("arrival").hidden = !inside;
   if (!inside) $("blasterList").hidden = true;
-  $("actProjector").hidden = $("actAirco").hidden = !inside;
+  $("actions").hidden = !inside;
   if (pending && !inside) notice("Meld eerst aan, daarna wordt de opdracht uitgevoerd.");
   if (!ready) $("state").textContent = "Vul eerst config.js in.";
   if (!inside) { $("list").replaceChildren(); drawn = ""; draft = null; }
