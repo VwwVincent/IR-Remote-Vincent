@@ -287,7 +287,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "9.3";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "9.4";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -400,7 +400,14 @@ function animate(short) {
   const device = document.querySelector && document.querySelector("#list.remote .rc");
   const base = device ? box(device).top - 4
     : list.className === "home" ? box(list).top - 6 : h - 20;
-  g.beginPath(); g.rect(0, 0, w, base); g.clip();
+  // Rechtop stijgen de golven op. Liggend is daar geen plaats: dan komen ze links en rechts uit de bediening.
+  // Elke kant tekent "omhoog" in een eigen gedraaid assenstelsel: breedte W, en B tot aan de bediening.
+  const remote = device || (list.className === "home" ? list : null);
+  const side = remote && typeof matchMedia === "function"
+    && matchMedia("(orientation: landscape) and (max-height: 520px)").matches && remote.getBoundingClientRect();
+  const sides = side ? [{turn: [0, 1, 1, 0, 0, 0], W: h, B: side.left - 4},
+      {turn: [0, 1, -1, 0, w, 0], W: h, B: w - side.right - 4}]
+    : [{turn: [1, 0, 0, 1, 0, 0], W: w, B: base}];
   const WAVES = short ? 3 : 5, GAP = short ? 130 : 190, LIFE = short ? 1100 : 1800, DOTS = short ? 20 : 46;
   const dots = Array.from({length: DOTS}, () => ({x: Math.random(), delay: Math.random() * 900,
     speed: .6 + Math.random() * .6, size: 1 + Math.random() * 2.5, phase: Math.random() * 7}));
@@ -411,39 +418,45 @@ function animate(short) {
     start = start || now;
     const t = now - start;
     g.clearRect(0, 0, w, h);
-    g.globalCompositeOperation = "lighter";
-    for (let n = 0; n < WAVES; n++) {
-      const p = (t - n * GAP) / LIFE;
-      if (p <= 0 || p >= 1) continue;
-      const rise = 1 - Math.pow(1 - p, 2.2);
-      const y = base - rise * base * .88;
-      const fade = Math.sin(Math.PI * Math.min(1, p * 1.15)) * (1 - n * .12);
-      const half = w * (.14 + rise * .52), arch = 18 + rise * 70;
-      g.beginPath();
-      for (let i = 0; i <= 48; i++) {
-        const u = i / 48 * 2 - 1;                // -1 links, 1 rechts
-        const calm = 1 - u * u;                   // randen lopen uit
-        const ripple = Math.sin(u * 6 + t / 140 + n * 1.7) * 7 + Math.sin(u * 13 - t / 95 + n) * 3.5;
-        const x = w / 2 + u * half, yy = y + u * u * arch + ripple * calm;
-        i ? g.lineTo(x, yy) : g.moveTo(x, yy);
+    for (const {turn, W, B} of sides) {
+      g.save();
+      g.transform(...turn);
+      g.beginPath(); g.rect(0, 0, W, B); g.clip();
+      g.globalCompositeOperation = "lighter";
+      for (let n = 0; n < WAVES; n++) {
+        const p = (t - n * GAP) / LIFE;
+        if (p <= 0 || p >= 1) continue;
+        const rise = 1 - Math.pow(1 - p, 2.2);
+        const y = B - rise * B * .88;
+        const fade = Math.sin(Math.PI * Math.min(1, p * 1.15)) * (1 - n * .12);
+        const half = W * (.14 + rise * .52), arch = 18 + rise * 70;
+        g.beginPath();
+        for (let i = 0; i <= 48; i++) {
+          const u = i / 48 * 2 - 1;                // -1 links, 1 rechts
+          const calm = 1 - u * u;                   // randen lopen uit
+          const ripple = Math.sin(u * 6 + t / 140 + n * 1.7) * 7 + Math.sin(u * 13 - t / 95 + n) * 3.5;
+          const x = W / 2 + u * half, yy = y + u * u * arch + ripple * calm;
+          i ? g.lineTo(x, yy) : g.moveTo(x, yy);
+        }
+        const edge = g.createLinearGradient(W / 2 - half, 0, W / 2 + half, 0);
+        const color = a => `hsla(${hue(p)},100%,64%,${a})`;
+        edge.addColorStop(0, color(0)); edge.addColorStop(.5, color(1)); edge.addColorStop(1, color(0));
+        g.strokeStyle = edge;
+        for (const [width, alpha] of [[34, .07], [16, .16], [7, .35], [2.5, .95]]) {
+          g.lineWidth = width; g.globalAlpha = fade * alpha; g.stroke();
+        }
       }
-      const edge = g.createLinearGradient(w / 2 - half, 0, w / 2 + half, 0);
-      const color = a => `hsla(${hue(p)},100%,64%,${a})`;
-      edge.addColorStop(0, color(0)); edge.addColorStop(.5, color(1)); edge.addColorStop(1, color(0));
-      g.strokeStyle = edge;
-      for (const [width, alpha] of [[34, .07], [16, .16], [7, .35], [2.5, .95]]) {
-        g.lineWidth = width; g.globalAlpha = fade * alpha; g.stroke();
+      for (const d of dots) {
+        const p = (t - d.delay) / (LIFE * d.speed + 500);
+        if (p <= 0 || p >= 1) continue;
+        g.globalAlpha = Math.sin(Math.PI * p) * .8;
+        g.fillStyle = `hsl(${hue(p)},100%,72%)`;
+        g.beginPath();
+        g.arc(W / 2 + (d.x - .5) * W * (.25 + p * .7) + Math.sin(t / 260 + d.phase) * 10,
+              B - p * B * .85, d.size, 0, 7);
+        g.fill();
       }
-    }
-    for (const d of dots) {
-      const p = (t - d.delay) / (LIFE * d.speed + 500);
-      if (p <= 0 || p >= 1) continue;
-      g.globalAlpha = Math.sin(Math.PI * p) * .8;
-      g.fillStyle = `hsl(${hue(p)},100%,72%)`;
-      g.beginPath();
-      g.arc(w / 2 + (d.x - .5) * w * (.25 + p * .7) + Math.sin(t / 260 + d.phase) * 10,
-            base - p * base * .85, d.size, 0, 7);
-      g.fill();
+      g.restore();
     }
     g.globalAlpha = 1;
     if (t < WAVES * GAP + LIFE) requestAnimationFrame(frame);
