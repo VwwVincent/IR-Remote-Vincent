@@ -198,6 +198,7 @@
   .rc .temp{display:flex;justify-content:center;gap:34px;margin-top:20px}
   @keyframes pulse{to{opacity:.45}}
   html{background:#11131a}
+  html.turning #list,html.turning .rc{transition:scale .6s cubic-bezier(.3,0,.2,1)}
   /* Weergave "energie besparen": alles zwart, enkel fijne lijntjes, geen verloop of gloed. */
   html.eco,html.eco body{background:#000;color:#aeb6c8}
   html.eco :where(.card,button,input,select,.lcd,.emitter,.bar),html.eco #list.home,html.eco .rc{
@@ -278,7 +279,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "8.8";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "8.9";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -1089,7 +1090,17 @@ addEventListener("touchmove", e => {
   const fixed = openGroup ? !actions && document.querySelector(".rc") : $("list").className === "home";
   if (fixed && $("menu").hidden) e.preventDefault();
 }, {passive: false});
-const turned = () => fit();
+// Alleen bij het kantelen glijdt de verkleining naar haar nieuwe maat; elders staat ze meteen juist.
+let wide = typeof innerWidth === "number" && innerWidth > innerHeight, turning;
+const turned = () => {
+  if (wide !== innerWidth > innerHeight) {
+    wide = !wide;
+    document.documentElement?.classList.add("turning");
+    clearTimeout(turning);
+    turning = setTimeout(() => document.documentElement?.classList.remove("turning"), 1000);
+  }
+  fit();
+};
 addEventListener("resize", turned);
 addEventListener("orientationchange", () => setTimeout(turned, 250));
 $("burger").onclick = () => $("menu").hidden = !$("menu").hidden;
