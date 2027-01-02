@@ -58,6 +58,14 @@
   #list.home,#list.remote{position:fixed;left:16px;right:16px;max-width:480px;margin:auto;
     bottom:calc(env(safe-area-inset-bottom) + 16px)}
   #fx{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:5}
+  div.field{margin-top:12px;color:#9aa3b8;font-size:14px}
+  .wheel{height:132px;margin-top:8px;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;
+    border-radius:16px;scrollbar-width:none;text-align:center;font-size:19px;
+    background:linear-gradient(transparent 44px,#3b4358 44px,#3b4358 88px,transparent 88px),#2a3040;
+   -webkit-mask-image:linear-gradient(transparent,#000 35%,#000 65%,transparent)}
+  .wheel::-webkit-scrollbar{display:none}
+  .wheel div{height:44px;line-height:44px;scroll-snap-align:center;color:#8992ad}
+  .wheel div.on{color:#fff;font-weight:600}
   .muted.part{margin-top:22px;color:#fff;font-weight:600}
   label.field{display:block;margin-top:12px;color:#9aa3b8;font-size:14px}
   label.field[hidden]{display:none}
@@ -292,7 +300,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "9.7";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "9.8";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -1106,6 +1114,25 @@ function arrivalState(p) {
   const seen = !p.seen ? "iPhone nog niet gezien." : p.home ? "iPhone is nu gezien." : "iPhone laatst gezien " + moment(p.seen) + ".";
   return seen + (p.fired ? "\nLaatst uitgevoerd: " + p.firedName + ", " + moment(p.fired) + "." : "");
 }
+// Draaiwiel voor minuten: scrollen, het getal in het midden telt. Tot 2 uur per minuut, daarna grotere stappen.
+function duration(m) {
+  if (m < 60) return m + (m === 1 ? " minuut" : " minuten");
+  return Math.floor(m / 60) + " uur" + (m % 60 ? " " + m % 60 : "");
+}
+function wheel(value) {
+  const ROW = 44, list = element("div", "", "wheel");
+  const values = [...new Set([...Array.from({length: 120}, (_, i) => i + 1),
+    150, 180, 210, 240, 300, 360, 420, 480, 600, 720, 960, 1440, value])].sort((a, b) => a - b);
+  const rows = values.map(v => element("div", duration(v)));
+  list.append(element("div"), ...rows, element("div"));          // lege rijen: eerste en laatste kunnen in het midden
+  const index = () => Math.max(0, Math.min(values.length - 1, Math.round(list.scrollTop / ROW)));
+  let chosen = values.indexOf(value), marked;
+  const mark = () => { marked?.classList.remove("on"); (marked = rows[chosen]).classList.add("on"); };
+  list.onscroll = () => { chosen = index(); mark(); };
+  rows.forEach((r, i) => r.onclick = () => list.scrollTo({top: i * ROW, behavior: "smooth"}));
+  mark();
+  return {list, place: () => list.scrollTop = chosen * ROW, get value() { return values[chosen]; }};
+}
 function showArrival() {
   $("menu").hidden = true; $("list").className = ""; draft = true; panel = "Thuiskomst";
   const card = element("div", "", "card"), p = status && status.presence;
@@ -1138,11 +1165,15 @@ function showArrival() {
     ip.inputMode = "decimal"; ip.placeholder = "192.168.1.50";
     field("IP-adres van je iPhone thuis", ip);
     card.append(element("div", "Na een lange afwezigheid, als het donker is:", "muted part"), toggle);
-    // Vrij in te vullen, per minuut.
-    const number = value => { const e = input("number", value); e.inputMode = "numeric"; e.min = 1; e.max = 1440; return e; };
-    const whole = e => Math.max(1, Math.min(1440, Math.round(Number(e.value)) || 1));
-    const away = number(p.away);
-    field("Pas na een afwezigheid van (minuten)", away);
+    const wheels = [];
+    const minutesWheel = (text, value) => {                      // geen <label>: die vangt tikken in het wiel op
+      const w = wheel(value), box = element("div", "", "field");
+      box.append(element("div", text), w.list);
+      card.append(box);
+      wheels.push(w);
+      return w;
+    };
+    const away = minutesWheel("Pas na een afwezigheid van", p.away);
     const when = select(p.when, [["sun", "Als de zon onder is"], ["hours", "Tussen twee uren"], ["always", "Altijd"]]);
     field("Wanneer is het donker?", when);
     const from = input("time", clock(p.from)), to = input("time", clock(p.to));
@@ -1158,13 +1189,14 @@ function showArrival() {
     };
     const pattern = actionSelect(p.pattern, "aan");
     field("Handeling", pattern);
-    const after = number(p.after || 15);
+
     const leaving = actionSelect(p.leavePattern, "uit");
+    let after = {value: p.after || 15};
     card.append(element("div", "Als je weggaat:", "muted part"));
     if (p.leave === undefined) card.append(element("div", "Hiervoor heb je app-versie 3.1 op de box nodig.", "muted"));
     else {
       card.append(switcher("Bij weggaan", () => leave, v => leave = v));
-      field("Pas als je zo lang weg bent (minuten)", after);
+      after = minutesWheel("Pas als je zo lang weg bent", p.after || 15);
       field("Handeling bij weggaan", leaving);
     }
     const save = element("button", "Bewaar");
@@ -1172,13 +1204,14 @@ function showArrival() {
       const address = ip.value.trim().replace(/,/g, ".");
       if ((on || leave) && !/^(192\.168|10\.\d+|172\.(1[6-9]|2\d|3[01]))(\.\d+){2}$/.test(address))
         return notice("Vul het IP-adres van je iPhone op je thuisnetwerk in, bv. 192.168.1.50.");
-      await send({action: "presence", on, ip: address, away: whole(away), when: when.value,
+      await send({action: "presence", on, ip: address, away: away.value, when: when.value,
         from: minutes(from.value), to: minutes(to.value), pattern: Number(pattern.value),
-        leave, after: whole(after), leavePattern: Number(leaving.value)});
+        leave, after: after.value, leavePattern: Number(leaving.value)});
       notice("Bewaard en verzonden naar de box.");
       setTimeout(() => notice(""), 3000);
     };
     card.append(save);
+    requestAnimationFrame(() => wheels.forEach(w => w.place()));   // pas in beeld kan het wiel draaien
   }
   $("list").replaceChildren(card);
   header();
