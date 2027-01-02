@@ -198,7 +198,6 @@
   .rc .temp{display:flex;justify-content:center;gap:34px;margin-top:20px}
   @keyframes pulse{to{opacity:.45}}
   html{background:#11131a}
-  html.turning #list,html.turning .rc{transition:scale .6s cubic-bezier(.3,0,.2,1)}
   /* Weergave "energie besparen": alles zwart, enkel fijne lijntjes, geen verloop of gloed. */
   html.eco,html.eco body{background:#000;color:#aeb6c8}
   html.eco :where(.card,button,input,select,.lcd,.emitter,.bar),html.eco #list.home,html.eco .rc{
@@ -251,6 +250,20 @@
     html:has(#list.home,#list.remote) #back{flex:none;margin:0;width:48px;height:44px;background:#2a3040}
     html:has(#list.home,#list.remote) #list.home,html:has(#list.home,#list.remote) #list.remote{bottom:calc(env(safe-area-inset-bottom) + 8px)}
     html:has(#list.home,#list.remote) #menu{left:calc(env(safe-area-inset-left) + 170px);top:10px;max-height:calc(100dvh - 20px)}
+    /* tv liggend: een brede bediening uit een stuk: stuurkruis links, schermpje in het midden, volume en zender rechts */
+    html:has(.rc.tv) #list.remote{left:calc(env(safe-area-inset-left) + 162px);right:calc(env(safe-area-inset-right) + 12px);max-width:none}
+    html:has(#list.remote) .rc.tv{display:grid;width:690px;max-width:none;box-sizing:border-box;margin:0 0 0 calc((100% - 690px) / 2);
+      grid-template-columns:230px 236px 172px;grid-template-rows:auto auto auto auto;column-gap:10px;justify-content:center;
+      align-content:start;padding:12px 14px 20px;border-radius:110px 110px 130px 130px / 120px 120px 140px 140px}
+    html:has(#list.remote) .rc.tv .emitter{grid-area:1/1/2/4}
+    html:has(#list.remote) .rc.tv .zone{grid-area:2/1/5/2;align-self:center;margin:0}
+    html:has(#list.remote) .rc.tv .lcd{grid-area:2/2;align-self:start}
+    html:has(#list.remote) .rc.tv .tvrow{grid-area:3/2;margin:14px 0 0;grid-template-columns:repeat(3,72px)}
+    html:has(#list.remote) .rc.tv .tvrow + .tvrow{grid-area:4/2;margin-top:12px}
+    html:has(#list.remote) .rc.tv .tvrow.bottom{grid-area:2/3/5/4;align-self:center;align-items:center;margin:0;grid-template-columns:repeat(3,52px)}
+    html:has(#list.remote) .rc.tv .rocker button{width:52px;height:82px;border-radius:24px 24px 8px 8px}
+    html:has(#list.remote) .rc.tv .rocker button:last-child{border-radius:8px 8px 24px 24px}
+    html:has(#list.remote) .rc.tv .tvrow.bottom>button{width:52px;height:52px;border-radius:50%}
   }
   [hidden]{display:none}
 </style>
@@ -288,7 +301,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "9.0";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "9.1";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -880,7 +893,9 @@ function fit() {
   // ernaast: dan telt de volle hoogte, en mag een kleine bediening ook groter worden.
   const side = typeof matchMedia === "function" && matchMedia("(orientation: landscape) and (max-height: 520px)").matches;
   const room = side ? box($("list")).bottom - 8 : box($("list")).bottom - box($("title")).bottom - 14;
-  const k = side ? Math.min(1.4, room / body.offsetHeight, (innerWidth - 440) / body.offsetWidth)
+  // De brede tv-bediening gebruikt alles naast de kop; de andere blijven gecentreerd in het midden.
+  const across = String(body.className).includes("tv") ? $("list").offsetWidth : innerWidth - 440;
+  const k = side ? Math.min(1.4, room / body.offsetHeight, across / body.offsetWidth)
     : Math.min(1, room / body.offsetHeight);
   if (k !== 1) {
     body.style.transformOrigin = "bottom center";
@@ -1102,16 +1117,16 @@ addEventListener("touchmove", e => {
   const fixed = openGroup ? !actions && document.querySelector(".rc") : $("list").className === "home";
   if (fixed && $("menu").hidden) e.preventDefault();
 }, {passive: false});
-// Alleen bij het kantelen glijdt de verkleining naar haar nieuwe maat; elders staat ze meteen juist.
-let wide = typeof innerWidth === "number" && innerWidth > innerHeight, turning;
+// Bij het kantelen wisselt de indeling in een keer; de nieuwe draait en groeit dan zacht op haar plaats.
+let wide = typeof innerWidth === "number" && innerWidth > innerHeight;
 const turned = () => {
-  if (wide !== innerWidth > innerHeight) {
-    wide = !wide;
-    document.documentElement?.classList.add("turning");
-    clearTimeout(turning);
-    turning = setTimeout(() => document.documentElement?.classList.remove("turning"), 1000);
-  }
+  const flipped = typeof innerWidth === "number" && wide !== innerWidth > innerHeight;
   fit();
+  if (!flipped) return;
+  wide = !wide;
+  const from = {opacity: 0, transform: `rotate(${wide ? 14 : -14}deg) scale(.86)`};
+  for (const part of [$("list"), document.querySelector("header")])
+    part?.animate?.([from, {opacity: 1, transform: "none"}], {duration: 650, easing: "cubic-bezier(.2,.8,.2,1)"});
 };
 addEventListener("resize", turned);
 addEventListener("orientationchange", () => setTimeout(turned, 250));
