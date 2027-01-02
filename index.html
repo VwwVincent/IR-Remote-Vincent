@@ -243,6 +243,15 @@
   html:has(#list.home,#list.remote) body{position:fixed;left:0;top:0;width:100%;box-sizing:border-box}
   html:has(#list.home,#list.remote):has(#menu[hidden]),
   html:has(#list.home,#list.remote):has(#menu[hidden]) *{touch-action:none}
+  /* Liggend: titel, terug en menu in een kolom links, de bediening krijgt de volle hoogte. */
+  @media (orientation:landscape) and (max-height:520px){
+    html:has(#list.home,#list.remote) header{position:fixed;left:calc(env(safe-area-inset-left) + 16px);top:calc(env(safe-area-inset-top) + 14px);
+      width:140px;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:8px}
+    html:has(#list.home,#list.remote) #title{flex:none;max-width:100%;font-size:24px}
+    html:has(#list.home,#list.remote) #back{flex:none;margin:0;width:48px;height:44px;background:#2a3040}
+    html:has(#list.home,#list.remote) #list.home,html:has(#list.home,#list.remote) #list.remote{bottom:calc(env(safe-area-inset-bottom) + 8px)}
+    html:has(#list.home,#list.remote) #menu{left:calc(env(safe-area-inset-left) + 170px);top:10px;max-height:calc(100dvh - 20px)}
+  }
   [hidden]{display:none}
 </style>
 </head>
@@ -279,7 +288,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "8.9";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "9.0";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -867,10 +876,13 @@ function fit() {
   if ($("list").style) $("list").style.scale = "";
   if (!body) return;
   body.style.scale = "";
-  // Verkleinen als de bediening niet tussen de status en de onderrand past.
-  const room = box($("list")).bottom - box($("title")).bottom - 14;
-  const k = Math.min(1, room / body.offsetHeight);
-  if (k < 1) {
+  // Verkleinen als de bediening niet tussen de status en de onderrand past. Liggend staat de titel
+  // ernaast: dan telt de volle hoogte, en mag een kleine bediening ook groter worden.
+  const side = typeof matchMedia === "function" && matchMedia("(orientation: landscape) and (max-height: 520px)").matches;
+  const room = side ? box($("list")).bottom - 8 : box($("list")).bottom - box($("title")).bottom - 14;
+  const k = side ? Math.min(1.4, room / body.offsetHeight, (innerWidth - 440) / body.offsetWidth)
+    : Math.min(1, room / body.offsetHeight);
+  if (k !== 1) {
     body.style.transformOrigin = "bottom center";
     body.style.scale = String(k);
   }
