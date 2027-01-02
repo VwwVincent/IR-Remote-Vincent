@@ -58,6 +58,9 @@
   #list.home,#list.remote{position:fixed;left:16px;right:16px;max-width:480px;margin:auto;
     bottom:calc(env(safe-area-inset-bottom) + 16px)}
   #fx{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:5}
+  label.field{display:block;margin-top:12px;color:#9aa3b8;font-size:14px}
+  label.field[hidden]{display:none}
+  label.field input,label.field select{color:#fff;font-size:17px;min-height:54px}
   .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
   .chips button{flex:1 0 28%;width:auto;margin:0;padding:12px 6px;font-size:15px}
   /* afstandsbediening */
@@ -262,6 +265,7 @@
     <button id="actProjector" class="soft" hidden>Handelingen projector</button>
     <button id="actAirco" class="soft" hidden>Handelingen airco</button>
     <button id="links" class="soft" hidden>Siri-links</button>
+    <button id="arrival" class="soft" hidden>Thuiskomst</button>
     <button id="blasters" class="soft" hidden>Herkende zenders</button>
     <div id="blasterList" class="muted" style="text-align:center;white-space:pre-line;margin-top:8px" hidden></div>
     <button id="looks" class="soft">Weergave</button>
@@ -287,7 +291,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "9.4";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "9.5";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -874,8 +878,8 @@ const point = t => [t.clientX, t.clientY];
 
 // Titel en pijltje terug; op een afstandsbediening mag niets scrollen.
 function header() {
-  const links = draft === true, sub = !!openGroup || links;
-  const name = links ? "Siri-links" : openGroup ? openGroup : "Viva Home";
+  const page = draft === true, sub = !!openGroup || page;
+  const name = page ? panel : openGroup ? openGroup : "Viva Home";
   $("back").hidden = !sub;
   $("title").textContent = name;
   if (document.body) document.body.className = sub ? "sub" : "";
@@ -1064,11 +1068,12 @@ async function runLink() {
   notice("Opdracht verzonden: " + name);
 }
 
+let panel = "";
 async function showLinks() {
   if (!status) return;
   let key;
   try { key = await linkKey(); } catch (e) { return notice("Geen verbinding."); }
-  draft = true;                                              // niet hertekenen
+  draft = true; panel = "Siri-links";                        // niet hertekenen
   const card = element("div", "", "card");
   card.append(element("b", "Siri-links"),
     element("div", "Tik om een link te kopiëren. Plak hem in de Opdrachten-app bij de actie Open URL's. Deel hem met niemand.", "muted"));
@@ -1091,6 +1096,68 @@ async function showLinks() {
   header();
 }
 $("links").onclick = () => { $("menu").hidden = true; $("list").className = ""; showLinks(); };
+// Thuiskomst: de box thuis kijkt of de iPhone er is en speelt dan een patroon. Hier stel je dat in.
+const clock = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+const minutes = v => { const [h, m] = String(v).split(":"); return h * 60 + Number(m || 0); };
+const moment = ms => new Date(ms).toLocaleString("nl-BE", {day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit"});
+function arrivalState(p) {
+  if (!p.on) return "Staat uit.";
+  const seen = !p.seen ? "iPhone nog niet gezien." : p.home ? "iPhone is nu gezien." : "iPhone laatst gezien " + moment(p.seen) + ".";
+  return seen + (p.fired ? "\nLaatst uitgevoerd: " + p.firedName + ", " + moment(p.fired) + "." : "");
+}
+function showArrival() {
+  $("menu").hidden = true; $("list").className = ""; draft = true; panel = "Thuiskomst";
+  const card = element("div", "", "card"), p = status && status.presence;
+  card.append(element("b", "Thuiskomst"));
+  if (!p) {
+    card.append(element("div", "Installeer eerst app-versie 3.0 op de box.", "muted"));
+  } else {
+    let on = p.on;
+    const field = (text, e) => { const l = element("label", text, "field"); l.append(e); card.append(l); return l; };
+    const select = (value, options) => {
+      const e = element("select");
+      options.forEach(([v, text]) => { const o = element("option", text); o.value = v; e.append(o); });
+      e.value = String(value);
+      return e;
+    };
+    const input = (type, value) => { const e = element("input"); e.type = type; e.value = value; return e; };
+    const toggle = element("button", "", "soft");
+    const label = () => { toggle.textContent = on ? "Aan ✓" : "Uit"; toggle.className = on ? "blue" : "soft"; };
+    toggle.onclick = () => { on = !on; label(); };
+    label();
+    const info = element("div", arrivalState(p), "muted");
+    info.id = "arrivalState";
+    info.style.whiteSpace = "pre-line";
+    card.append(element("div", "Kom je na een lange afwezigheid thuis terwijl het donker is, dan speelt de box een handeling af.", "muted"), toggle, info);
+    const ip = input("text", p.ip);
+    ip.inputMode = "decimal"; ip.placeholder = "192.168.1.50";
+    field("IP-adres van je iPhone thuis", ip);
+    const away = select(p.away, [[15, "15 minuten"], [60, "1 uur"], [120, "2 uur"], [240, "4 uur"], [480, "8 uur"]]);
+    field("Pas na een afwezigheid van", away);
+    const when = select(p.when, [["sun", "Als de zon onder is"], ["hours", "Tussen twee uren"], ["always", "Altijd"]]);
+    field("Wanneer is het donker?", when);
+    const from = input("time", clock(p.from)), to = input("time", clock(p.to));
+    const hours = [field("Donker vanaf", from), field("Donker tot", to)];
+    (when.onchange = () => hours.forEach(l => l.hidden = when.value !== "hours"))();
+    const pattern = select(p.pattern, [[-1, "Kaarsen aan"],
+      ...(status.patterns || []).map(q => [q.id, q.name.startsWith(groupOf(q)) ? q.name : groupOf(q) + " " + q.name])]);
+    field("Handeling", pattern);
+    const save = element("button", "Bewaar");
+    save.onclick = async () => {
+      const address = ip.value.trim().replace(/,/g, ".");
+      if (on && !/^(192\.168|10\.\d+|172\.(1[6-9]|2\d|3[01]))(\.\d+){2}$/.test(address))
+        return notice("Vul het IP-adres van je iPhone op je thuisnetwerk in, bv. 192.168.1.50.");
+      await send({action: "presence", on, ip: address, away: Number(away.value), when: when.value,
+        from: minutes(from.value), to: minutes(to.value), pattern: Number(pattern.value)});
+      notice("Bewaard en verzonden naar de box.");
+      setTimeout(() => notice(""), 3000);
+    };
+    card.append(save);
+  }
+  $("list").replaceChildren(card);
+  header();
+}
+$("arrival").onclick = showArrival;
 addEventListener("touchstart", () => {}, {passive: true});   // anders toont iOS :active niet
 $("back").onclick = goBack;
 // Handelingen staan in het menu.
@@ -1335,7 +1402,15 @@ function draw() {
 
 async function refresh() {
   if (document.hidden || !localStorage.refresh) return;
-  try { status = await db("status"); draw(); if (!$("blasterList").hidden) listBlasters(); await runLink(); }
+  try { status = await db("status"); draw(); if (!$("blasterList").hidden) listBlasters();
+    const arrivalInfo = $("arrivalState");
+    if (arrivalInfo && status.presence) arrivalInfo.textContent = arrivalState(status.presence);
+    const p = status.presence;
+    // Heeft de box zelf de kaarsen aangestoken, dan weet de kaarsknop dat ook.
+    if (p && p.fired && String(p.fired) !== localStorage.presenceFired) {
+      localStorage.presenceFired = p.fired;
+      if (/kaars.*\baan\b/i.test(p.firedName)) localStorage.candlesOn = "1";
+    } await runLink(); }
   catch (e) { $("state").replaceChildren(element("span", "○ Geen verbinding", "badge off")); }
 }
 
@@ -1345,7 +1420,7 @@ function show() {
   $("logout").hidden = !inside;
   $("signin").hidden = inside || !ready;
   $("links").hidden = !inside;
-  $("blasters").hidden = !inside;
+  $("blasters").hidden = $("arrival").hidden = !inside;
   if (!inside) $("blasterList").hidden = true;
   $("actProjector").hidden = $("actAirco").hidden = !inside;
   if (pending && !inside) notice("Meld eerst aan, daarna wordt de opdracht uitgevoerd.");
