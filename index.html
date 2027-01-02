@@ -292,7 +292,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "9.6";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "9.7";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -1148,12 +1148,18 @@ function showArrival() {
     const from = input("time", clock(p.from)), to = input("time", clock(p.to));
     const hours = [field("Donker vanaf", from), field("Donker tot", to)];
     (when.onchange = () => hours.forEach(l => l.hidden = when.value !== "hours"))();
-    const pattern = select(p.pattern, [[-1, "Kaarsen aan"],
-      ...(status.patterns || []).map(q => [q.id, q.name.startsWith(groupOf(q)) ? q.name : groupOf(q) + " " + q.name])]);
+    // Elke handeling een keer; zonder keuze staat het kaarsenpatroon geselecteerd.
+    const actionSelect = (chosen, word) => {
+      const all = status.patterns || [];
+      const candle = all.find(q => isCandle(groupOf(q)) && new RegExp("\\b" + word + "\\b", "i").test(q.short || q.name));
+      const list = all.map(q => [q.id, q.name.startsWith(groupOf(q)) ? q.name : groupOf(q) + " " + q.name]);
+      const known = all.some(q => q.id === chosen);
+      return select(known ? chosen : candle ? candle.id : -1, candle ? list : [[-1, "Kaarsen " + word], ...list]);
+    };
+    const pattern = actionSelect(p.pattern, "aan");
     field("Handeling", pattern);
     const after = number(p.after || 15);
-    const leaving = select(p.leavePattern ?? -1, [[-1, "Kaarsen uit"],
-      ...(status.patterns || []).map(q => [q.id, q.name.startsWith(groupOf(q)) ? q.name : groupOf(q) + " " + q.name])]);
+    const leaving = actionSelect(p.leavePattern, "uit");
     card.append(element("div", "Als je weggaat:", "muted part"));
     if (p.leave === undefined) card.append(element("div", "Hiervoor heb je app-versie 3.1 op de box nodig.", "muted"));
     else {
