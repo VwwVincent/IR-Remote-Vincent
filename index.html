@@ -101,6 +101,11 @@
   #list.home .group button.power.on{background:linear-gradient(#3fc98f,#1d7a57)}
   #list.home .group button:active{transform:translateY(4px);filter:brightness(1.35);
     box-shadow:inset 0 2px 6px #000a,0 1px 0 #0d0f14}
+  #list.home .group.candles{justify-content:flex-end}
+  #list.home .group button.candle{display:flex;align-items:center;justify-content:center;padding:0;color:#e8e2d4}
+  #list.home .group button.candle.lit{background:linear-gradient(#7a5a2c,#3d2c17)}
+  html.eco #list.home .group button.candle.lit{color:#d9962f!important;box-shadow:inset 0 0 0 1px #d9962f!important}
+  html.contrast #list.home .group button.candle.lit{background:#ffd400!important;color:#000!important}
   /* Het merk, klein in reliëf op de behuizing. */
   #list.home,.rc{position:relative}
   #list.home{position:fixed}
@@ -282,7 +287,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "8.5";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "8.6";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -461,6 +466,40 @@ function projectorOn(s) {
   if (m && localStorage.projectorSeen !== s.last) localStorage.projectorSeen = s.last,
     localStorage.projectorOn = m[1].toLowerCase() === "aan" ? "1" : "0";
   return localStorage.projectorOn === "1";
+}
+
+// Kaarsen: geen bediening, enkel een ronde toets die om beurten "aan" en "uit" afspeelt.
+const isCandle = g => /kaars/i.test(g);
+const CANDLE = lit => `<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">` +
+  `<path d="M12 2c2.6 3 3.4 4.6 3.4 5.900a3.400 3.400 0 0 1-6.800 0C8.600 6.600 9.400 5 12 2z" ` +
+  (lit ? `fill="#ffd45a" stroke="#ff9d2e"` : `fill="none" stroke="currentColor"`) + ` stroke-width="1.400"/>` +
+  `<path d="M12 10v2.500" stroke="currentColor" stroke-width="1.600"/>` +
+  `<rect x="7.500" y="12.500" width="9" height="9.500" rx="1.500" fill="currentColor"/></svg>`;
+
+function candle(s, group, all, online) {
+  const mine = all.filter(p => groupOf(p) === group);
+  const named = word => mine.find(p => word.test(p.short || p.name));
+  const on = localStorage.candlesOn === "1";
+  // Heten ze niet "aan" en "uit", dan is het eerste patroon aan en het tweede uit.
+  const pattern = on ? named(/\buit\b/i) || mine[1] : named(/\baan\b/i) || mine[0];
+  const b = element("button", "", on ? "power candle lit" : "power candle");
+  b.innerHTML = CANDLE(on);
+  b.setAttribute("aria-label", group + (on ? " uitzetten" : " aanzetten"));
+  b.disabled = !online || blocked(s, group);
+  b.onclick = () => {
+    if (!pattern) {
+      notice(`Maak in de app bij ${group} eerst een patroon "Uit".`);
+      setTimeout(() => notice(""), 4000);
+      localStorage.candlesOn = "0"; drawn = ""; draw();
+      return;
+    }
+    send({action: "play", pattern: pattern.id, step: -1});
+    localStorage.candlesOn = on ? "0" : "1";
+    drawn = ""; draw();
+  };
+  const line = element("div", "", "row group candles");
+  line.append(b);
+  return line;
 }
 
 function power(s, group, all, online) {
@@ -1196,7 +1235,7 @@ function draw() {
   }
   if (draft) return;                   // niet hertekenen terwijl je typt
   header();
-  const key = JSON.stringify([localStorage.projectorOn, openGroup, actions, s && s.keys, pick, s && s.airco, online, s && s.patterns, jobs(s).map(j => [j.group, j.pattern, j.step])]);
+  const key = JSON.stringify([localStorage.candlesOn, localStorage.projectorOn, openGroup, actions, s && s.keys, pick, s && s.airco, online, s && s.patterns, jobs(s).map(j => [j.group, j.pattern, j.step])]);
   if (key === drawn) return;           // niet hertekenen als er niets veranderde
   drawn = key;
   const open = [...document.querySelectorAll("details")].map(d => d.open);
@@ -1211,7 +1250,10 @@ function draw() {
   if (!openGroup) {
     const screen = element("div", "", "lcd home");
     screen.id = "homeLcd";
-    $("list").replaceChildren(lamp(), screen, ...groups.map(g => {
+    // De kaarsen komen onderaan, in de rij van de powertoetsen.
+    const ordered = [...groups.filter(g => !isCandle(g)), ...groups.filter(isCandle)];
+    $("list").replaceChildren(lamp(), screen, ...ordered.map(g => {
+      if (isCandle(g)) return candle(s, g, all, online);
       // De voortgang staat in het schermpje; de knop zelf houdt gewoon haar naam.
       const b = element("button", "", "soft");
       const label = ["Projector", "Airco", "TV"].includes(g) ? g : g + "  ›";
