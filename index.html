@@ -272,6 +272,7 @@
   <div id="state" class="muted"></div>
   <div id="menu" class="card" hidden>
     <button id="actions" class="soft" hidden>Handelingen</button>
+    <button id="buttons" class="soft" hidden>Knoppen instellen</button>
     <button id="links" class="soft" hidden>Siri-links</button>
     <button id="arrival" class="soft" hidden>Thuiskomst</button>
     <button id="blasters" class="soft" hidden>Herkende zenders</button>
@@ -299,7 +300,7 @@
 </main>
 <script src="config.js"></script>
 <script>
-const VERSION = "10.0";      // bij elke wijziging ook version.json aanpassen
+const VERSION = "10.1";      // bij elke wijziging ook version.json aanpassen
 const $ = id => document.getElementById(id);
 let idToken, uid, expires = 0, status = null, drawn = "", sentAt = 0, openGroup = null;
 let pick = null;          // wat je op de pagina gekozen hebt voor de airco
@@ -501,12 +502,27 @@ const CANDLE = lit => `<svg viewBox="0 0 24 24" width="28" height="28" aria-hidd
   `<path d="M12 10v2.500" stroke="currentColor" stroke-width="1.600"/>` +
   `<rect x="7.500" y="12.500" width="9" height="9.500" rx="1.500" fill="currentColor"/></svg>`;
 
+// Wat een powerknop op de hoofdpagina doet, zelf te kiezen bij "Knoppen instellen" (bewaard op deze iPhone).
+// Per toestel en per kant ("on" = aanzetten, "off" = uitzetten): "remote" of het nummer van een handeling.
+const powerChoices = () => { try { return JSON.parse(localStorage.powerButtons || "{}"); } catch (e) { return {}; } };
+const WORDS = {on: /\baan\b/i, off: /\buit\b/i};
+/** Geeft "remote" (de knop van de afstandsbediening zelf), een handeling, of niets. */
+function powerTarget(group, all, side) {
+  const chosen = (powerChoices()[group] || {})[side];
+  if (chosen === "remote") return "remote";
+  const picked = all.find(p => String(p.id) === chosen);
+  if (picked) return picked;
+  if (group === "Airco" || group === "TV") return "remote";
+  // Zonder keuze: de handeling met "aan" of "uit" in de naam, anders de eerste (aan) of tweede (uit).
+  const mine = all.filter(p => groupOf(p) === group), spot = side === "on" ? "powerAan" : "powerUit";
+  const named = mine.find(p => WORDS[side].test(p.short || p.name));
+  if (named) localStorage[spot + group] = named.id;
+  return named || mine.find(p => String(p.id) === localStorage[spot + group]) || mine[side === "on" ? 0 : 1]
+    || (group === "Projector" ? "remote" : null);
+}
 function candle(s, group, all, online) {
-  const mine = all.filter(p => groupOf(p) === group);
-  const named = word => mine.find(p => word.test(p.short || p.name));
   const on = localStorage.candlesOn === "1";
-  // Heten ze niet "aan" en "uit", dan is het eerste patroon aan en het tweede uit.
-  const pattern = on ? named(/\buit\b/i) || mine[1] : named(/\baan\b/i) || mine[0];
+  const pattern = powerTarget(group, all, on ? "off" : "on");
   const b = element("button", "", on ? "power candle lit" : "power candle");
   b.innerHTML = CANDLE(on);
   b.setAttribute("aria-label", group + (on ? " uitzetten" : " aanzetten"));
@@ -528,34 +544,34 @@ function candle(s, group, all, online) {
 }
 
 function power(s, group, all, online) {
-  let on, action;
+  let on, side, target;
   if (group === "Airco" && s.airco) {
-    on = s.airco.on;
-    action = () => send({action: "airco", on: !on, temp: s.airco.temp, mode: s.airco.mode, fan: s.airco.fan});
-  } else if (group === "Projector") {
-    on = projectorOn(s);
-    const word = on ? /\buit\b/i : /\baan\b/i;
-    // Na een andere naam mag de knop niet verdwijnen: dan het nummer van vroeger, anders de eerste (aan)
-    // of de tweede (uit) handeling van de projector.
-    const mine = all.filter(p => groupOf(p) === group), spot = on ? "powerUit" : "powerAan";
-    const named = mine.find(p => word.test(p.name));
-    if (named) localStorage[spot] = named.id;
-    const pattern = named || mine.find(p => String(p.id) === localStorage[spot]) || mine[on ? 1 : 0];
-    if (!mine.length) return null;
-    action = () => {
-      if (!pattern) {
-        notice(`Geef je handeling om uit te zetten een naam met "uit".`);
-        setTimeout(() => notice(""), 4000);
-        return;
-      }
-      send({action: "play", pattern: pattern.id, step: -1});
-      // Zonder "aan" of "uit" in de naam meldt het toestel de stand niet herkenbaar: zelf onthouden.
-      if (!named) { localStorage.projectorOn = on ? "0" : "1"; drawn = ""; draw(); }
-    };
-  } else if (group === "TV") {
-    on = false;                                  // de tv meldt niet of hij aan staat
-    action = () => send({action: "key", group: "TV", key: "power"});
-  } else return null;
+    // Wat de box meldt gaat voor; een eigen handeling meldt niet altijd een nieuwe stand.
+    if (String(s.airco.on) !== localStorage.aircoSeen)
+      localStorage.aircoSeen = s.airco.on, localStorage.aircoOn = s.airco.on ? "1" : "0";
+    on = localStorage.aircoOn === "1";
+  } else if (group === "Projector") on = projectorOn(s);
+  else if (group === "TV") on = false;           // de tv meldt niet of hij aan staat
+  else return null;
+  side = on ? "off" : "on";
+  target = powerTarget(group, all, side);
+  const action = () => {
+    if (!target) {
+      notice(`Kies bij "Knoppen instellen" wat deze knop moet doen.`);
+      setTimeout(() => notice(""), 4000);
+      return;
+    }
+    const turned = on ? "0" : "1";
+    if (target === "remote") {
+      if (group === "Airco") send({action: "airco", on: !on, temp: s.airco.temp, mode: s.airco.mode, fan: s.airco.fan});
+      else send({action: "key", group, key: "power"});
+    } else send({action: "play", pattern: target.id, step: -1});
+    // Meldt het toestel de nieuwe stand niet herkenbaar, dan onthoudt de pagina ze zelf.
+    const told = target !== "remote" && WORDS[side].test(target.name);
+    if (group === "Projector" && !told) localStorage.projectorOn = turned;
+    if (group === "Airco") localStorage.aircoOn = turned;
+    drawn = ""; draw();
+  };
   const b = element("button", "⏻", on ? "power on" : "power");
   b.setAttribute("aria-label", group + (group === "TV" ? " aan of uit" : on ? " uitzetten" : " aanzetten"));
   b.disabled = !online || blocked(s, group);
@@ -1279,6 +1295,43 @@ $("back").onclick = goBack;
 $("actions").onclick = () => {
   $("menu").hidden = true; draft = null; openGroup = ACTIONS; actions = true; drawn = ""; notice(""); draw(); scrollTo(0, 0);
 };
+// Per powerknop van de hoofdpagina kiezen wat hij doet.
+function showButtons() {
+  const s = status || {}, all = s.patterns || [], card = element("div", "", "card");
+  card.append(element("b", "Powerknoppen op de hoofdpagina"),
+    element("div", "Kies per knop de gewone knop van de afstandsbediening of een handeling. Je keuze wordt meteen bewaard.", "muted"));
+  const groups = [...new Set(["Projector", ...(s.airco ? ["Airco"] : []), ...(s.keys && s.keys.TV ? ["TV"] : []),
+    ...all.map(groupOf).filter(isCandle)])];
+  groups.forEach(group => {
+    card.append(element("div", group, "muted part"));
+    // De tv meldt niet of hij aan staat: een enkele keuze. Kaarsen hebben geen eigen knop, enkel handelingen.
+    const sides = group === "TV" ? [["on", "Powerknop"]] : [["on", "Bij aanzetten"], ["off", "Bij uitzetten"]];
+    sides.forEach(([side, text]) => {
+      const choose = element("select");
+      choose.id = `power-${group}-${side}`;
+      const option = (value, name) => { const o = element("option", name); o.value = value; choose.append(o); };
+      if (!isCandle(group)) option("remote", "Aan/uit van de afstandsbediening");
+      all.forEach(p => option(String(p.id), `Handeling: ${groupOf(p)} ${p.short || p.name}`));
+      const now = powerTarget(group, all, side);
+      choose.value = now === "remote" ? "remote" : now ? String(now.id) : "";
+      choose.onchange = () => {
+        const saved = powerChoices();
+        saved[group] = {...saved[group], [side]: choose.value};
+        localStorage.powerButtons = JSON.stringify(saved);
+        drawn = "";
+      };
+      const label = element("label", text, "field");
+      label.append(choose);
+      card.append(label);
+    });
+    if (group === "Projector")
+      card.append(element("div", "Bij uitzetten vraagt de projector om bevestiging; daarvoor is een handeling handiger.", "muted"));
+  });
+  $("list").className = "";
+  $("list").replaceChildren(card);
+  header();
+}
+$("buttons").onclick = () => { $("menu").hidden = true; openGroup = null; draft = true; panel = "Knoppen instellen"; notice(""); showButtons(); scrollTo(0, 0); };
 // Vegen vanaf de linkerrand gaat terug, zoals op de iPhone.
 let swipe = null;
 addEventListener("touchstart", e => {
@@ -1431,7 +1484,7 @@ function draw() {
   }
   if (draft) return;                   // niet hertekenen terwijl je typt
   header();
-  const key = JSON.stringify([localStorage.candlesOn, localStorage.projectorOn, openGroup, actions, s && s.keys, pick, s && s.airco, online, s && s.patterns, jobs(s).map(j => [j.group, j.pattern, j.step])]);
+  const key = JSON.stringify([localStorage.candlesOn, localStorage.aircoOn, localStorage.powerButtons, localStorage.projectorOn, openGroup, actions, s && s.keys, pick, s && s.airco, online, s && s.patterns, jobs(s).map(j => [j.group, j.pattern, j.step])]);
   if (key === drawn) return;           // niet hertekenen als er niets veranderde
   drawn = key;
   const open = [...document.querySelectorAll("details")].map(d => d.open);
@@ -1539,7 +1592,7 @@ function show() {
   $("links").hidden = !inside;
   $("blasters").hidden = $("arrival").hidden = !inside;
   if (!inside) $("blasterList").hidden = true;
-  $("actions").hidden = !inside;
+  $("actions").hidden = $("buttons").hidden = !inside;
   if (pending && !inside) notice("Meld eerst aan, daarna wordt de opdracht uitgevoerd.");
   if (!ready) $("state").textContent = "Vul eerst config.js in.";
   if (!inside) { $("list").replaceChildren(); drawn = ""; draft = null; }
